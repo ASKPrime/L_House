@@ -4,7 +4,7 @@ import 'splash.dart';
 
 /// Thème sombre nuancé : fond en dégradé discret, surfaces translucides.
 const kBase = Color(0xFF141416);
-const kBar = Color(0xB32C2C30); // haut du dégradé, translucide
+const kBar = Color(0x00000000); // transparente : le dégradé passe dessous
 const kSurface = Color(0x12FFFFFF);
 const kSurfaceHi = Color(0x24FFFFFF);
 const kBorder = Color(0x14FFFFFF);
@@ -31,15 +31,17 @@ class AppScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: kBase,
-      navigationBar: navigationBar,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: AppBackground()),
-          child,
-        ],
-      ),
+    // Le dégradé est peint derrière tout le scaffold, barre de navigation
+    // comprise : plus de bande sombre en haut.
+    return Stack(
+      children: [
+        const Positioned.fill(child: AppBackground()),
+        CupertinoPageScaffold(
+          backgroundColor: const Color(0x00000000),
+          navigationBar: navigationBar,
+          child: child,
+        ),
+      ],
     );
   }
 }

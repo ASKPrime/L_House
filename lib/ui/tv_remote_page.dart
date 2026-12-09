@@ -11,7 +11,6 @@ import 'theme.dart';
 import 'device_edit_page.dart';
 import 'device_screens.dart';
 
-const _bg = kBase;
 const _key = Color(0x1FFFFFFF);
 const _keyHi = Color(0x33FFFFFF);
 
@@ -254,8 +253,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
 
     return CupertinoTheme(
       data: const CupertinoThemeData(brightness: Brightness.dark),
-      child: CupertinoPageScaffold(
-        backgroundColor: _bg,
+      child: AppScaffold(
         navigationBar: CupertinoNavigationBar(
           backgroundColor: kBar,
           border: null,
@@ -275,18 +273,13 @@ class _TvRemotePageState extends State<TvRemotePage> {
             ),
           ),
         ),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AppBackground()),
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: _remote(d, tv),
-                ),
-              ),
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: _remote(d, tv),
             ),
-          ],
+          ),
         ),
       ),
     );

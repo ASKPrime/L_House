@@ -110,12 +110,14 @@ class RootTabs extends StatelessWidget {
     if (tabs.isEmpty) return const HomePage();
     if (tabs.length == 1) return _pageFor(tabs.first);
     return CupertinoTabScaffold(
+      backgroundColor: const Color(0x00000000),
       tabBar: CupertinoTabBar(
-        backgroundColor: const Color(0xD9070708),
+        // Verre dépoli sur le dégradé, sans bande noire.
+        backgroundColor: const Color(0x00000000),
         activeColor: CupertinoColors.white,
         inactiveColor: const Color(0xFF636366),
         border: const Border(
-          top: BorderSide(color: Color(0xFF1C1C1E), width: 0.5),
+          top: BorderSide(color: Color(0x1FFFFFFF), width: 0.5),
         ),
         items: [
           for (final d in tabs)
