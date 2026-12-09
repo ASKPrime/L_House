@@ -1,5 +1,5 @@
-// Sur Mac, l'app L House fait aussi office d'agent : les autres appareils
-// voient l'écran du Mac, le contrôlent, changent le son, le mettent en veille.
+// Sur Mac, l'app L House fait aussi office d'agent tant qu'elle est ouverte :
+// les autres appareils voient l'écran du Mac, changent le son, le mettent en veille.
 import 'dart:io';
 
 import 'package:maison_agent/server.dart' as agent;
@@ -18,7 +18,7 @@ Future<void> startMacHost() async {
   } catch (_) {
     // Port déjà pris (ancienne version de l'agent encore active) : ignoré.
   }
-  _ensureLoginItem();
+  _removeLoginItem();
 }
 
 /// L'agent séparé des versions précédentes n'est plus utile.
@@ -32,30 +32,11 @@ Future<void> _removeOldAgent() async {
   } catch (_) {}
 }
 
-/// Ouvre L House (en arrière-plan) à chaque ouverture de session, pour que
-/// le Mac reste pilotable.
-void _ensureLoginItem() {
-  final exe = Platform.resolvedExecutable;
-  final i = exe.indexOf('.app/');
-  if (i < 0) return;
-  final app = exe.substring(0, i + 4);
-  if (!app.startsWith('/Applications/')) return; // pas pour les essais
-  final f = File('$_launchAgents/$_appLabel.plist');
-  final plist = '''<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$_appLabel</string>
-  <key>ProgramArguments</key>
-  <array><string>/usr/bin/open</string><string>-g</string><string>-j</string><string>-a</string><string>$app</string></array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-''';
+/// L'agent s'arrête avec l'app : plus de lancement à l'ouverture de session.
+void _removeLoginItem() {
   try {
-    if (f.existsSync() && f.readAsStringSync() == plist) return;
-    f.parent.createSync(recursive: true);
-    f.writeAsStringSync(plist);
+    final f = File('$_launchAgents/$_appLabel.plist');
+    if (f.existsSync()) f.deleteSync();
   } catch (_) {}
 }
 

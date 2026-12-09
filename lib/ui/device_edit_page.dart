@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'theme.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -91,6 +92,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     if (ipChanged) d.paired = false;
     await s.save();
     s.refresh(d);
+    if (d.kind == DeviceKind.computer) unawaited(s.locateAgent(d));
     if (mounted) Navigator.pop(context);
   }
 

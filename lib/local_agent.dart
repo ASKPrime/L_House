@@ -70,11 +70,36 @@ Future<bool> _agentRunning() async {
   }
 }
 
-/// Windows : relance l'agent (installé à côté de l'app) s'il ne tourne pas.
+RandomAccessFile? _appLock;
+
+/// Windows : l'agent démarre avec l'app et s'arrête quand elle se ferme
+/// (il surveille ce verrou).
 Future<void> ensureWindowsAgent() async {
-  if (!Platform.isWindows || await _agentRunning()) return;
-  final dir = File(Platform.resolvedExecutable).parent.path;
-  final exe = File('$dir\\L House Agent.exe');
+  if (!Platform.isWindows) return;
+  if (_appLock == null) {
+    try {
+      final dir = Directory('${Platform.environment['APPDATA']}\\Maison')
+        ..createSync(recursive: true);
+      _appLock = File('${dir.path}\\app.lock').openSync(mode: FileMode.append)
+        ..lockSync(FileLock.exclusive);
+    } catch (_) {}
+  }
+  if (await _agentRunning()) return;
+  // Par la tâche planifiée : l'agent tourne sans fenêtre.
+  try {
+    await Process.start('schtasks', [
+      '/run',
+      '/tn',
+      'MaisonAgent',
+    ], mode: ProcessStartMode.detached);
+  } catch (_) {}
+  for (var i = 0; i < 10; i++) {
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (await _agentRunning()) return;
+  }
+  final exe = File(
+    '${File(Platform.resolvedExecutable).parent.path}\\L House Agent.exe',
+  );
   if (!exe.existsSync()) return;
   try {
     await Process.start(exe.path, [], mode: ProcessStartMode.detached);
@@ -84,9 +109,9 @@ Future<void> ensureWindowsAgent() async {
 /// Remplit l'adresse et le code de l'agent de cet ordinateur.
 /// Renvoie true si l'appareil a changé.
 Future<bool> linkLocalAgent(List<Device> devices) async {
+  await ensureWindowsAgent();
   final d = hostDevice(devices);
   if (d == null) return false;
-  await ensureWindowsAgent();
   String? code;
   for (var i = 0; i < 10 && code == null; i++) {
     code = localAgentCode();
@@ -98,4 +123,43 @@ Future<bool> linkLocalAgent(List<Device> devices) async {
   d.agentToken = code;
   d.ip = ip;
   return true;
+}
+
+/// Cherche sur le réseau de la maison l'agent qui accepte [token]
+/// (quand l'adresse IP de l'ordinateur est vide ou a changé).
+Future<String?> findAgent(String token) async {
+  final me = await lanAddress();
+  if (me == null || token.isEmpty) return null;
+  final prefix = me.substring(0, me.lastIndexOf('.') + 1);
+  Future<String?> probe(String ip) async {
+    try {
+      final s = await Socket.connect(
+        ip,
+        kAgentPort,
+        timeout: const Duration(milliseconds: 700),
+      );
+      s.destroy();
+    } catch (_) {
+      return null;
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 2);
+    try {
+      final req = await client.getUrl(
+        Uri.parse('http://$ip:$kAgentPort/status?token=$token'),
+      );
+      final res = await req.close().timeout(const Duration(seconds: 3));
+      await res.drain<void>();
+      return res.statusCode == 200 ? ip : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  final found = await Future.wait([
+    for (var i = 1; i < 255; i++) probe('$prefix$i'),
+  ]);
+  return found.whereType<String>().firstOrNull;
 }

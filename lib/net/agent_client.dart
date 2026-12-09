@@ -19,6 +19,7 @@ class PcDisplay {
   final bool primary;
   final String connection;
   final int? width, height, hz, x, y;
+  final int? inches; // diagonale lue dans l'EDID (Windows)
   final List<(int, int, int)> modes;
 
   PcDisplay.fromJson(Map<String, dynamic> j)
@@ -32,10 +33,17 @@ class PcDisplay {
       hz = j['hz'],
       x = j['x'],
       y = j['y'],
+      inches = j['inches'],
       modes = [
         for (final m in (j['modes'] as List? ?? const []))
           (m['width'] as int, m['height'] as int, m['hz'] as int),
       ];
+
+  /// Une télévision branchée au PC (nom ou grande diagonale).
+  bool get looksLikeTv =>
+      RegExp(r'\btv\b|tcl|bravia|hisense', caseSensitive: false)
+          .hasMatch(name) ||
+      (inches ?? 0) >= 40;
 
   bool get portrait => (height ?? 0) > (width ?? 1);
 

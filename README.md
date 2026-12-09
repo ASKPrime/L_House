@@ -19,11 +19,11 @@ Application native (Flutter) pour piloter toute la maison depuis Windows, macOS,
 
 ### Agent du MacBook
 
-Rien à installer : l'agent est intégré à l'app L House du Mac. Elle se lance à chaque session et reste active quand on ferme sa fenêtre. Le code agent est dans Réglages › Ce Mac, avec deux raccourcis pour autoriser L House une seule fois dans **Enregistrement de l'écran** et **Accessibilité**. macOS ne permet pas d'éteindre un écran : résolution, image en direct, souris/clavier et alimentation seulement.
+Rien à installer : l'agent est intégré à l'app L House du Mac. L'agent tourne tant que l'app est ouverte. Le code agent est dans Réglages › Ce Mac, avec deux raccourcis pour autoriser L House une seule fois dans **Enregistrement de l'écran** et **Accessibilité**. macOS ne permet pas d'éteindre un écran : résolution, image en direct, souris/clavier et alimentation seulement.
 
 ### Agent du PC fixe
 
-Il est inclus dans l'installateur Windows (démarrage automatique, pare-feu réseau privé, port 47800). Le **code** à saisir sur les autres appareils s'affiche dans L House sur le PC : Réglages → CE PC. Dans la fiche de la TV : « Ordinateur » = PC fixe, « Écran du PC » = la TV, et l'entrée HDMI.
+Il est inclus dans l'installateur Windows (pare-feu ouvert sur le port 47800). Il démarre avec l'app L House et s'arrête quand on la ferme. Sur le PC lui-même, rien à saisir. Sur les autres appareils, le **code** s'affiche dans L House sur le PC (Réglages › Ce PC) ; l'adresse du PC est retrouvée toute seule. La TV branchée au PC est reconnue automatiquement (nom ou diagonale lue dans l'EDID) et n'apparaît pas parmi les écrans du PC.
 
 ## Étape 1
 

@@ -147,6 +147,12 @@ class _TvRemotePageState extends State<TvRemotePage> {
     guard(context, () => store.tvKey(device!, key));
   }
 
+  void _hdmi(int n) {
+    HapticFeedback.lightImpact();
+    if (!_canSend()) return;
+    guard(context, () => store.tvHdmi(device!, n));
+  }
+
   void _app(String link) {
     HapticFeedback.lightImpact();
     if (!_canSend()) return;
@@ -403,16 +409,11 @@ class _TvRemotePageState extends State<TvRemotePage> {
         const SizedBox(height: 10),
         Row(
           children: [
-            for (final (i, k) in [
-              (1, TvKey.hdmi1),
-              (2, TvKey.hdmi2),
-              (3, TvKey.hdmi3),
-              (4, TvKey.hdmi4),
-            ])
+            for (final i in [1, 2, 3, 4])
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _Pill(label: 'HDMI $i', onTap: () => _press(k)),
+                  child: _Pill(label: 'HDMI $i', onTap: () => _hdmi(i)),
                 ),
               ),
           ],

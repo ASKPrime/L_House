@@ -112,8 +112,8 @@ class Rect {
       r.y,
       r.width,
       r.height,
-      0x00CC0020 | 0x40000000,
-    ); // SRCCOPY | CAPTUREBLT
+      0x00CC0020,
+    ); // SRCCOPY (sans CAPTUREBLT, qui fait clignoter le curseur)
     return using((arena) {
       final info = arena<Uint8>(40);
       final bd = ByteData.sublistView(info.asTypedList(40));

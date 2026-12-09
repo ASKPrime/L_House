@@ -73,7 +73,11 @@ Future<void> handle(HttpRequest req, String token) async {
   try {
     switch ((req.method, path)) {
       case ('GET', ['ping']):
-        send({'app': 'maison-agent', 'version': version});
+        send({
+          'app': 'maison-agent',
+          'version': version,
+          'hostname': Platform.localHostname,
+        });
       case ('GET', ['status']):
         send({
           'hostname': Platform.localHostname,
@@ -162,23 +166,67 @@ Future<void> power(String action) async {
 /// À lancer une fois en administrateur : maison_agent.exe --install
 Future<void> install() async {
   final exe = Platform.resolvedExecutable;
+  // Tâche sans déclencheur : c'est l'app L House qui lance l'agent à son
+  // ouverture (sans fenêtre noire), et l'agent s'arrête quand elle se ferme.
+  final xml = File('${Directory.systemTemp.path}\\lhouse-agent-task.xml');
+  final def = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>powershell.exe</Command>
+      <Arguments>-NoProfile -WindowStyle Hidden -Command "&amp; '$exe'"</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+""";
+  // schtasks attend de l'UTF-16 avec BOM.
+  final units = def.codeUnits;
+  final bytes = <int>[0xFF, 0xFE];
+  for (final u in units) {
+    bytes
+      ..add(u & 0xFF)
+      ..add(u >> 8);
+  }
+  xml.writeAsBytesSync(bytes);
   final task = await Process.run('schtasks', [
     '/create',
     '/f',
-    '/sc',
-    'onlogon',
-    '/rl',
-    'highest',
     '/tn',
     'MaisonAgent',
-    '/tr',
-    'powershell.exe -WindowStyle Hidden -Command "& \'$exe\'"',
+    '/xml',
+    xml.path,
   ]);
+  try {
+    xml.deleteSync();
+  } catch (_) {}
   stdout.writeln(
     task.exitCode == 0
-        ? 'Démarrage automatique activé.'
-        : 'Échec tâche planifiée : ${task.stderr}',
+        ? 'Tâche de lancement créée.'
+        : 'Échec tâche planifiée : ${task.stderr}${task.stdout}',
   );
+  // Pare-feu : réseau privé ET public (le Wi-Fi de la maison est souvent
+  // classé « public » par Windows).
+  await Process.run('netsh', [
+    'advfirewall',
+    'firewall',
+    'delete',
+    'rule',
+    'name=Maison Agent',
+  ]);
   final fw = await Process.run('netsh', [
     'advfirewall',
     'firewall',
@@ -189,15 +237,14 @@ Future<void> install() async {
     'action=allow',
     'protocol=TCP',
     'localport=$port',
-    'profile=private',
+    'profile=any',
   ]);
   stdout.writeln(
     fw.exitCode == 0
-        ? 'Pare-feu ouvert sur le réseau privé.'
+        ? 'Pare-feu ouvert.'
         : 'Échec pare-feu : ${fw.stdout}',
   );
   stdout.writeln('Code à saisir dans l\'application : ${await loadToken()}');
-  await Process.start('schtasks', ['/run', '/tn', 'MaisonAgent']);
 }
 
 Future<void> uninstall() async {
@@ -404,6 +451,28 @@ Future<void> uninstallMac() async {
 }
 
 /// Démarre le serveur de l'agent (dans l'app sur Mac, ou dans l'exécutable).
+/// Fichier verrouillé par l'app L House tant qu'elle est ouverte (Windows).
+File get appLockFile => File('${configFile.parent.path}\\app.lock');
+
+/// Windows : l'agent s'arrête quand l'app L House n'est plus ouverte.
+void exitWithApp() {
+  Timer.periodic(const Duration(seconds: 3), (_) {
+    RandomAccessFile? f;
+    try {
+      f = appLockFile.openSync(mode: FileMode.append);
+      f.lockSync(FileLock.exclusive);
+      // Verrou obtenu : l'app est fermée.
+      f.unlockSync();
+      f.closeSync();
+      exit(0);
+    } catch (_) {
+      try {
+        f?.closeSync();
+      } catch (_) {}
+    }
+  });
+}
+
 Future<HttpServer> startAgent() async {
   if (!isMac) enableDpiAwareness();
   final token = await loadToken();

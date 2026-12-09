@@ -12,6 +12,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--uninstall')) return isMac ? uninstallMac() : uninstall();
 
   await startAgent();
+  if (!isMac) exitWithApp();
   stdout.writeln('Agent L House $version prêt sur le port $port.');
   stdout.writeln('Code à saisir dans l\'application : ${await loadToken()}');
 }

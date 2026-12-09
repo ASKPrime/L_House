@@ -262,6 +262,33 @@ class HomeStore extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {}
+    // Les autres ordinateurs : retrouve leur adresse si elle manque.
+    final host = hostDevice(devices);
+    for (final pc in devices.where(
+      (d) =>
+          d.kind == DeviceKind.computer &&
+          d != host &&
+          d.agentToken.isNotEmpty,
+    )) {
+      unawaited(locateAgent(pc));
+    }
+  }
+
+  /// Vérifie que l'agent de [pc] répond ; sinon le cherche sur le réseau.
+  Future<bool> locateAgent(Device pc) async {
+    if (pc.agentToken.isEmpty) return false;
+    if (pc.ip.isNotEmpty) {
+      try {
+        await AgentClient(pc.ip, pc.agentToken).displays();
+        return true;
+      } catch (_) {}
+    }
+    final ip = await findAgent(pc.agentToken);
+    if (ip == null) return false;
+    pc.ip = ip;
+    await save();
+    notifyListeners();
+    return true;
   }
 
   Future<void> wake(Device d) =>
@@ -270,6 +297,12 @@ class HomeStore extends ChangeNotifier {
   bool hasAgent(Device d) =>
       d.kind == DeviceKind.computer &&
       d.ip.isNotEmpty &&
+      d.agentToken.isNotEmpty;
+
+  /// Code saisi mais adresse encore inconnue (recherche en cours).
+  bool agentPending(Device d) =>
+      d.kind == DeviceKind.computer &&
+      d.ip.isEmpty &&
       d.agentToken.isNotEmpty;
 
   AgentClient agent(Device d) {
@@ -281,6 +314,7 @@ class HomeStore extends ChangeNotifier {
     try {
       displays[pc.id] = await agent(pc).displays();
       agentErrors.remove(pc.id);
+      _linkTvDisplay(pc);
     } catch (e) {
       agentErrors[pc.id] = '$e';
     }
@@ -352,24 +386,40 @@ class HomeStore extends ChangeNotifier {
       .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
       .firstOrNull;
 
-  /// Écrans du PC hors TV, le « principal de jeu » (le plus grand en paysage)
-  /// en premier.
+  /// Écrans du PC sans la TV, du plus grand au plus petit (diagonale,
+  /// stable même quand un écran est éteint).
   List<PcDisplay> pcMonitors(Device pc) {
     final tvIds = devices
         .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
         .map((t) => t.pcDisplayId)
         .toSet();
     final list = (displays[pc.id] ?? const <PcDisplay>[])
-        .where((d) => !tvIds.contains(d.id))
+        .where((d) => !tvIds.contains(d.id) && !d.looksLikeTv)
         .toList();
     int score(PcDisplay d) {
+      if (d.inches != null) return d.inches! * 100000000;
       final best = d.modes.isEmpty ? null : d.modes.first;
       final w = d.width ?? best?.$1 ?? 0, h = d.height ?? best?.$2 ?? 0;
-      return (d.portrait ? 0 : 1 << 30) + w * h;
+      return w * h;
     }
 
-    list.sort((a, b) => score(b).compareTo(score(a)));
+    list.sort((a, b) {
+      final c = score(b).compareTo(score(a));
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
     return list;
+  }
+
+  /// La TV reliée au PC retrouve toute seule son écran côté PC.
+  void _linkTvDisplay(Device pc) {
+    final tv = linkedTv(pc);
+    final list = displays[pc.id];
+    if (tv == null || list == null) return;
+    if (list.any((d) => d.id == tv.pcDisplayId)) return;
+    final match = list.where((d) => d.looksLikeTv).firstOrNull;
+    if (match == null) return;
+    tv.pcDisplayId = match.id;
+    unawaited(save());
   }
 
   /// « desk » : tous les écrans du PC allumés, PC retiré de la TV.
@@ -383,6 +433,7 @@ class HomeStore extends ChangeNotifier {
       if (mons.isEmpty) {
         problems.add(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
       } else {
+        // Bureau : tous les écrans du PC. Jeu : le plus grand seulement (27").
         final keep = mode == 'gaming'
             ? {mons.first.id}
             : mons.map((d) => d.id).toSet();
@@ -391,12 +442,22 @@ class HomeStore extends ChangeNotifier {
           await agent(pc).setDisplay(d.id, true);
           await Future.delayed(const Duration(milliseconds: 700));
         }
-        for (final d in mons.where((d) => !keep.contains(d.id) && d.active)) {
+        // La TV n'est jamais un écran du PC dans ces deux modes.
+        final tvIds = {
+          if (tv != null && tv.pcDisplayId.isNotEmpty) tv.pcDisplayId,
+          ...(displays[pc.id] ?? const <PcDisplay>[])
+              .where((d) => d.looksLikeTv)
+              .map((d) => d.id),
+        };
+        final off = (displays[pc.id] ?? const <PcDisplay>[]).where(
+          (d) =>
+              d.active &&
+              (tvIds.contains(d.id) ||
+                  (mons.any((m) => m.id == d.id) && !keep.contains(d.id))),
+        );
+        for (final d in off) {
           await agent(pc).setDisplay(d.id, false);
           await Future.delayed(const Duration(milliseconds: 700));
-        }
-        if (tv != null && tv.pcDisplayId.isNotEmpty && tvShowsPc(tv) == true) {
-          await agent(pc).setDisplay(tv.pcDisplayId, false);
         }
         await loadDisplays(pc);
       }
@@ -411,15 +472,7 @@ class HomeStore extends ChangeNotifier {
           if (!await powerOnTv(tv)) throw TvException('associe d\'abord la TV');
           if (tv.consoleHdmiInput > 0) {
             await Future.delayed(const Duration(seconds: 2));
-            await tvKey(
-              tv,
-              [
-                TvKey.hdmi1,
-                TvKey.hdmi2,
-                TvKey.hdmi3,
-                TvKey.hdmi4,
-              ][tv.consoleHdmiInput - 1],
-            );
+            await tvHdmi(tv, tv.consoleHdmiInput);
           } else {
             problems.add(
               'TV allumée, mais choisis l\'entrée HDMI de la console dans sa fiche.',
@@ -493,12 +546,23 @@ class HomeStore extends ChangeNotifier {
       await r.connect();
       return true;
     } on TvException catch (e) {
-      if (e.message == 'pairing') {
-        d.paired = false;
-        await save();
-        return false;
+      if (e.message != 'pairing') rethrow;
+      // Une TV déjà associée peut couper la connexion (veille, Wi-Fi qui
+      // se réveille) : on réessaie avant de redemander le code.
+      if (d.paired) {
+        for (var i = 0; i < 2; i++) {
+          await Future.delayed(const Duration(seconds: 2));
+          try {
+            await r.connect();
+            return true;
+          } on TvException catch (e2) {
+            if (e2.message != 'pairing') rethrow;
+          }
+        }
       }
-      rethrow;
+      d.paired = false;
+      await save();
+      return false;
     }
   }
 
@@ -553,6 +617,20 @@ class HomeStore extends ChangeNotifier {
       if (!await connectTv(d)) throw TvException('Appairage nécessaire');
     }
     _remotes[d.id]!.sendKey(key);
+  }
+
+  /// Passe la TV sur l'entrée HDMI [n] (1 à 4). La touche HDMI seule est
+  /// ignorée par beaucoup de Google TV : sur les TCL on ouvre aussi l'entrée
+  /// directement.
+  Future<void> tvHdmi(Device d, int n) async {
+    await tvKey(d, [TvKey.hdmi1, TvKey.hdmi2, TvKey.hdmi3, TvKey.hdmi4][n - 1]);
+    if ('${d.name} ${d.model}'.toLowerCase().contains('tcl')) {
+      final hw = 1413744128 + 256 * (n - 1);
+      await Future.delayed(const Duration(milliseconds: 300));
+      _remotes[d.id]?.launchApp(
+        'content://android.media.tv/passthrough/com.tcl.tvinput%2F.passthroughinput.TvPassThroughService%2FHW$hw',
+      );
+    }
   }
 
   Future<void> tvApp(Device d, String link) async {

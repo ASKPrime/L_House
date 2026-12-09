@@ -3,18 +3,8 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
-  // L House reste ouverte (sans fenêtre) pour que le Mac reste pilotable
-  // depuis les autres appareils. Un clic sur l'icône rouvre la fenêtre.
+  // L'agent du Mac vit dans l'app : il s'arrête quand on la ferme.
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    return false
-  }
-
-  override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if !flag {
-      for window in sender.windows {
-        window.makeKeyAndOrderFront(self)
-      }
-    }
     return true
   }
 

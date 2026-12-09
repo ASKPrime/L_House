@@ -3,6 +3,7 @@
 // Les structures sont manipulées comme des tampons d'octets avec des
 // décalages documentés, pour ne dépendre d'aucune liaison externe.
 import 'dart:ffi';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -182,6 +183,80 @@ String _readWide(Pointer<Uint8> base, int offset, int maxChars) {
   return String.fromCharCodes(chars);
 }
 
+typedef _RegGetValueC =
+    Int32 Function(
+      IntPtr,
+      Pointer<Utf16>,
+      Pointer<Utf16>,
+      Uint32,
+      Pointer<Uint32>,
+      Pointer<Uint8>,
+      Pointer<Uint32>,
+    );
+typedef _RegGetValue =
+    int Function(
+      int,
+      Pointer<Utf16>,
+      Pointer<Utf16>,
+      int,
+      Pointer<Uint32>,
+      Pointer<Uint8>,
+      Pointer<Uint32>,
+    );
+
+final _regGetValue = DynamicLibrary.open(
+  'advapi32.dll',
+).lookupFunction<_RegGetValueC, _RegGetValue>('RegGetValueW');
+
+/// Chemin du moniteur (\\?\DISPLAY#GSM5B7F#5&…&UID4352#{…}).
+String targetDevicePath(Uint8List path) {
+  return using((arena) {
+    const size = 420;
+    final b = arena<Uint8>(size);
+    final d = ByteData.sublistView(b.asTypedList(size));
+    d.setUint32(0, 2, Endian.little);
+    d.setUint32(4, size, Endian.little);
+    d.setUint32(8, path.tgtAdapterLow, Endian.little);
+    d.setInt32(12, path.tgtAdapterHigh, Endian.little);
+    d.setUint32(16, path.targetId, Endian.little);
+    if (_u.info(b) != 0) return '';
+    return _readWide(b, 164, 128); // monitorDevicePath
+  });
+}
+
+/// Diagonale de l'écran en pouces, lue dans son EDID (null si inconnue).
+int? screenInches(String devicePath) {
+  final parts = devicePath.split('#');
+  if (parts.length < 3) return null;
+  final key =
+      'SYSTEM\\CurrentControlSet\\Enum\\DISPLAY\\${parts[1]}\\${parts[2]}\\Device Parameters';
+  return using((arena) {
+    final buf = arena<Uint8>(512);
+    final len = arena<Uint32>()..value = 512;
+    final r = _regGetValue(
+      -2147483646, // HKEY_LOCAL_MACHINE
+      key.toNativeUtf16(allocator: arena),
+      'EDID'.toNativeUtf16(allocator: arena),
+      0x8, // RRF_RT_REG_BINARY
+      nullptr,
+      buf,
+      len,
+    );
+    if (r != 0 || len.value < 128) return null;
+    final e = buf.asTypedList(len.value);
+    // Descripteur de synchronisation détaillé (millimètres), sinon centimètres.
+    var w = e[66] | ((e[68] & 0xF0) << 4);
+    var h = e[67] | ((e[68] & 0x0F) << 8);
+    if (w < 100 || h < 50) {
+      w = e[21] * 10;
+      h = e[22] * 10;
+    }
+    if (w == 0 || h == 0) return null;
+    final inches = sqrt(w * w + h * h) / 25.4;
+    return inches.round();
+  });
+}
+
 String targetName(Uint8List path) {
   return using((arena) {
     const size = 420;
@@ -295,6 +370,7 @@ class DisplayInfo {
   final String gdi;
   final DevMode? mode;
   final List<DisplayMode> modes;
+  final int? inches;
   DisplayInfo(
     this.id,
     this.name,
@@ -303,8 +379,9 @@ class DisplayInfo {
     this.outputTechnology,
     this.gdi,
     this.mode,
-    this.modes,
-  );
+    this.modes, [
+    this.inches,
+  ]);
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -325,6 +402,7 @@ class DisplayInfo {
     if (mode != null) 'x': mode!.x,
     if (mode != null) 'y': mode!.y,
     'modes': modes.map((m) => m.toJson()).toList(),
+    if (inches != null) 'inches': inches,
   };
 }
 
@@ -352,11 +430,20 @@ List<DisplayInfo> listDisplays() {
         gdi,
         mode,
         gdi.isEmpty ? const [] : availableModes(gdi),
+        _inches(ref),
       ),
     );
   }
   out.sort((a, b) => a.name.compareTo(b.name));
   return out;
+}
+
+int? _inches(Uint8List path) {
+  try {
+    return screenInches(targetDevicePath(path));
+  } catch (_) {
+    return null;
+  }
 }
 
 const _applyFlags =

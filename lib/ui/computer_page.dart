@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../net/agent_client.dart';
+import '../local_agent.dart';
 import '../store.dart';
 import 'common.dart';
 import 'profile_page.dart';
@@ -97,6 +98,8 @@ class _ComputerPageState extends State<ComputerPage> {
     final isMac = d.model.toLowerCase().contains('mac');
     final agent = s.hasAgent(d);
     final displays = s.displays[d.id];
+    // On ne se pilote pas soi-même : pas de bureau à distance sur cet ordinateur.
+    final isHost = hostDevice(s.devices) == d;
     final agentError = s.agentErrors[d.id];
 
     return AppScaffold(
@@ -134,7 +137,6 @@ class _ComputerPageState extends State<ComputerPage> {
                           : _MonitorsHero(
                               pc: d,
                               displays: online ? displays : null,
-                              onOpen: (id) => _connect(d, id),
                             ),
                       const SizedBox(height: 10),
                       Row(
@@ -179,7 +181,7 @@ class _ComputerPageState extends State<ComputerPage> {
                           children: [
                             for (final disp
                                 in (agent && online && displays != null)
-                                    ? displays
+                                    ? (isMac ? displays : s.pcMonitors(d))
                                     : _placeholderDisplays(s, d, isMac))
                               _DisplayRow(
                                 pc: d,
@@ -243,6 +245,7 @@ class _ComputerPageState extends State<ComputerPage> {
                 ],
               ),
             ),
+            if (!online || !isHost)
             _BottomButton(
               label: !online
                   ? 'Allumer'
@@ -321,9 +324,6 @@ class _ComputerPageState extends State<ComputerPage> {
         }),
       ];
     }
-    final tv = s.devices
-        .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
-        .firstOrNull;
     return [
       PcDisplay.fromJson(const {
         'id': 'v24',
@@ -348,13 +348,6 @@ class _ComputerPageState extends State<ComputerPage> {
         'y': 240,
         'connection': '',
       }),
-      if (tv != null)
-        PcDisplay.fromJson({
-          'id': tv.pcDisplayId.isEmpty ? 'tv' : tv.pcDisplayId,
-          'name': tv.name,
-          'active': false,
-          'connection': 'HDMI',
-        }),
     ];
   }
 
@@ -420,12 +413,7 @@ class _BottomButton extends StatelessWidget {
 class _MonitorsHero extends StatelessWidget {
   final Device pc;
   final List<PcDisplay>? displays;
-  final void Function(String? id) onOpen;
-  const _MonitorsHero({
-    required this.pc,
-    required this.displays,
-    required this.onOpen,
-  });
+  const _MonitorsHero({required this.pc, required this.displays});
 
   @override
   Widget build(BuildContext context) {
@@ -440,7 +428,8 @@ class _MonitorsHero extends StatelessWidget {
               d.active &&
               d.width != null &&
               d.x != null &&
-              !tvIds.contains(d.id),
+              !tvIds.contains(d.id) &&
+              !d.looksLikeTv,
         )
         .toList();
     // Rectangles dans l'espace du bureau Windows
@@ -491,8 +480,7 @@ class _MonitorsHero extends StatelessWidget {
                     top: (r.top - bounds.top) * scale + 3,
                     width: r.width * scale - 6,
                     height: r.height * scale - 6,
-                    child: GestureDetector(
-                      onTap: disp == null ? null : () => onOpen(disp.id),
+                    child: IgnorePointer(
                       child: Container(
                         decoration: BoxDecoration(
                           color: const Color(0xFF0B0B0D),
@@ -520,7 +508,7 @@ class _MonitorsHero extends StatelessWidget {
                                     .streamUri(
                                       disp.id,
                                       width: 480,
-                                      fps: 6,
+                                      fps: 10,
                                       quality: 55,
                                     ),
                                 placeholder: const Center(

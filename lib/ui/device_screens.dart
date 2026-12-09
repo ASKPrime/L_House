@@ -80,7 +80,7 @@ class TvScreen extends StatelessWidget {
       live = LiveScreen(
         uri: s
             .agent(pc)
-            .streamUri(tv.pcDisplayId, width: 480, fps: 6, quality: 55),
+            .streamUri(tv.pcDisplayId, width: 480, fps: 10, quality: 55),
         placeholder: const Center(child: CupertinoActivityIndicator()),
       );
     }
