@@ -10,10 +10,11 @@ on:
 permissions:
   contents: write
 
-# Un nouvel envoi annule la compilation précédente encore en cours (économise les minutes).
+# Une compilation à la fois : la suivante attend la fin de celle en cours
+# (pour que la Release se remplisse même si on envoie souvent des changements).
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   FLUTTER_VERSION: '3.50.2'
