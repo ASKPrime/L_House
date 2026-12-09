@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'local_agent.dart';
 import 'models.dart';
 import 'net/agent_client.dart';
 import 'net/android_tv.dart';
@@ -59,6 +60,7 @@ class HomeStore extends ChangeNotifier {
     }
     loaded = true;
     notifyListeners();
+    _linkLocalAgent();
     refreshAll();
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => refreshAll());
   }
@@ -251,6 +253,16 @@ class HomeStore extends ChangeNotifier {
   }
 
   // ---------- Ordinateurs ----------
+
+  /// Cet ordinateur se pilote tout seul : son agent est relié sans code.
+  Future<void> _linkLocalAgent() async {
+    try {
+      if (await linkLocalAgent(devices)) {
+        await save();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   Future<void> wake(Device d) =>
       wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);

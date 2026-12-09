@@ -306,8 +306,8 @@ class _ComputerPageState extends State<ComputerPage> {
   }
 
   String _agentHint(Device d) => d.model.toLowerCase().contains('mac')
-      ? 'Sur le Mac, double-clique sur « Installer l\'agent sur le Mac.command » (dossier du projet), puis saisis le code affiché (menu ⋯).'
-      : 'Installe L House sur le PC (L House pour Windows.exe) puis saisis le code affiché dans Réglages › CE PC (menu ⋯ ici).';
+      ? 'Installe L House sur le Mac : il se relie tout seul. Depuis un autre appareil, saisis le code affiché sur le Mac dans Réglages › Ce Mac (menu ⋯ ici).'
+      : 'Installe L House sur le PC : il se relie tout seul. Depuis un autre appareil, saisis le code affiché sur le PC dans Réglages › Ce PC (menu ⋯ ici).';
 
   List<PcDisplay> _placeholderDisplays(HomeStore s, Device pc, bool isMac) {
     if (isMac) {

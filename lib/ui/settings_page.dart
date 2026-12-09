@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../local_agent.dart';
 import '../mac_host.dart';
 import '../models.dart';
 import '../store.dart';
@@ -248,24 +248,5 @@ class SettingsPage extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-/// Sur le PC ou le Mac où l'agent est installé : le code qu'il a généré.
-String? localAgentCode() {
-  final String path;
-  if (Platform.isWindows) {
-    path = '${Platform.environment['APPDATA']}\\Maison\\agent.json';
-  } else if (Platform.isMacOS) {
-    path =
-        '${Platform.environment['HOME']}/Library/Application Support/L House/agent.json';
-  } else {
-    return null;
-  }
-  try {
-    final f = File(path);
-    return (jsonDecode(f.readAsStringSync()) as Map)['token'] as String?;
-  } catch (_) {
-    return null;
   }
 }
