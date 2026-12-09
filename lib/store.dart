@@ -583,9 +583,10 @@ class HomeStore extends ChangeNotifier {
             if (e2.message != 'pairing') rethrow;
           }
         }
+        // Association faite une fois pour toutes : on ne la redemande pas
+        // d'office (TV qui se réveille, Wi-Fi instable…).
+        throw TvException('La TV ne répond pas encore, réessaie dans un instant.');
       }
-      d.paired = false;
-      await save();
       return false;
     }
   }

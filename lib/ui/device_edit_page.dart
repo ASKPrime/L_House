@@ -66,7 +66,6 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
         'Exemple : 04:42:1A:12:34:56',
       );
     }
-    final ipChanged = ipText != d.ip;
     d
       ..name = name.text.trim().isEmpty ? d.name : name.text.trim()
       ..ip = ipText
@@ -89,7 +88,6 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
       }
       inTabs ? p.tabs.add(d.id) : p.tabs.remove(d.id);
     }
-    if (ipChanged) d.paired = false;
     await s.save();
     s.refresh(d);
     if (d.kind == DeviceKind.computer) unawaited(s.locateAgent(d));
@@ -294,6 +292,16 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
                   trailing: const CupertinoListTileChevron(),
                   onTap: _pickRoom,
                 ),
+                if (d.kind == DeviceKind.tv && d.paired)
+                  CupertinoListTile(
+                    title: const Text('Associer à nouveau'),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: () async {
+                      d.paired = false;
+                      await s.save();
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                  ),
                 if (s.profile != null)
                   CupertinoListTile(
                     title: Text('Dans la barre de ${s.profile!.name}'),
@@ -309,7 +317,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
               header: const Text('Réseau'),
               footer: Text(switch (d.kind) {
                 DeviceKind.computer => 'L\'adresse MAC sert à allumer l\'ordinateur à distance. Windows : ipconfig /all (« Adresse physique » de la carte Ethernet).',
-                DeviceKind.tv => 'L\'adresse MAC permet d\'allumer la TV depuis la veille (TV : Paramètres › Système › À propos › État du réseau, ou page de la Bbox). Changer l\'IP demandera d\'associer la TV à nouveau.',
+                DeviceKind.tv => 'L\'adresse MAC permet d\'allumer la TV depuis la veille (TV : Paramètres › Système › À propos › État du réseau, ou page de la Bbox).',
                 DeviceKind.light => 'Visible dans l\'app Govee Home ou sur la page de ta Bbox (appareils connectés).',
               }),
               children: [

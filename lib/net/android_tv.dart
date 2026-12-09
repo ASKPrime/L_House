@@ -300,7 +300,17 @@ class AndroidTvRemote {
   }
 
   /// Lève une [TvException] avec needsPairing si la TV refuse le certificat.
-  Future<void> connect() async {
+  Future<void>? _connecting;
+
+  /// Une seule connexion à la fois : deux connexions simultanées avec le même
+  /// certificat font couper l'une par la TV, ce qui passait pour un refus
+  /// d'association.
+  Future<void> connect() {
+    if (isConnected) return Future.value();
+    return _connecting ??= _connect1().whenComplete(() => _connecting = null);
+  }
+
+  Future<void> _connect1() async {
     if (isConnected) return;
     SecureSocket socket;
     try {
