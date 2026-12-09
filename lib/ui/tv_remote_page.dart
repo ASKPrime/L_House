@@ -314,12 +314,11 @@ class _TvRemotePageState extends State<TvRemotePage> {
                 style: const TextStyle(color: Color(0xFF8E8E93), fontSize: 14),
               ),
             ),
-            // AirPods : ouvre directement le Bluetooth de la TV.
+            // AirPods : Google TV réserve la connexion Bluetooth à ses
+            // réglages, on les ouvre directement (Télécommandes et accessoires).
             _RoundKey(
               size: 46,
-              onTap: () => _app(
-                'intent:#Intent;action=android.settings.BLUETOOTH_SETTINGS;end',
-              ),
+              onTap: () => _app('market://launch?id=com.android.tv.settings'),
               child: const Icon(
                 CupertinoIcons.headphones,
                 color: CupertinoColors.white,
