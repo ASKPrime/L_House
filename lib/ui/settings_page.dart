@@ -7,7 +7,9 @@ import 'package:provider/provider.dart';
 
 import '../models.dart';
 import '../store.dart';
+import '../update.dart';
 import 'add_device.dart';
+import 'update_dialog.dart';
 import 'common.dart';
 import 'device_edit_page.dart';
 import 'profile_page.dart';
@@ -213,11 +215,19 @@ class SettingsPage extends StatelessWidget {
                 footer: const Text(
                   'Tout fonctionne en local, sur le Wi-Fi de la maison. Aucun compte ni serveur externe.',
                 ),
-                children: const [
+                children: [
                   CupertinoListTile(
-                    title: Text('L House'),
-                    additionalInfo: Text('1.0.0'),
+                    title: const Text('L House'),
+                    additionalInfo: Text(
+                      kBuild == 0 ? 'développement' : '1.0.$kBuild',
+                    ),
                   ),
+                  if (updatesSupported)
+                    CupertinoListTile(
+                      title: const Text('Rechercher une mise à jour'),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: () => checkAndPrompt(context, quiet: false),
+                    ),
                 ],
               ),
             ],

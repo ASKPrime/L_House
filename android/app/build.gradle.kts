@@ -29,11 +29,23 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé fixe (dépôt privé) : indispensable pour que les mises à jour
+    // s'installent par-dessus la version précédente.
+    signingConfigs {
+        create("lhouse") {
+            storeFile = file("lhouse.jks")
+            storePassword = "lhouse-maison"
+            keyAlias = "lhouse"
+            keyPassword = "lhouse-maison"
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("lhouse")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("lhouse")
         }
     }
 }
@@ -46,4 +58,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
 }

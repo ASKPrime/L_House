@@ -12,6 +12,7 @@ import 'ui/light_page.dart';
 import 'ui/profile_page.dart';
 import 'ui/splash.dart';
 import 'ui/tv_remote_page.dart';
+import 'ui/update_dialog.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,6 +71,16 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   bool splash = true;
+  bool _checked = false;
+
+  /// Une fois par lancement, après l'animation : nouvelle version ?
+  void _checkUpdate() {
+    if (_checked) return;
+    _checked = true;
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) checkAndPrompt(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +90,10 @@ class _RootState extends State<Root> {
       child: splash || !s.loaded
           ? SplashAnimation(
               key: const ValueKey('splash'),
-              onDone: () => setState(() => splash = false),
+              onDone: () {
+                setState(() => splash = false);
+                _checkUpdate();
+              },
             )
           : _content(s),
     );

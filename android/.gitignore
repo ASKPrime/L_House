@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Clé de signature L House (dépôt privé) : même clé pour toutes les mises à jour.
+!app/lhouse.jks

@@ -49,6 +49,8 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/end /tn MaisonAgent"; Flags: runhi
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ""L House Agent.exe"""; Flags: runhidden
 Filename: "{app}\L House Agent.exe"; Parameters: "--install"; Flags: runhidden waituntilterminated
 Filename: "{app}\L House.exe"; Description: "Ouvrir L House"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Mise à jour depuis l'app (installation silencieuse) : relance L House.
+Filename: "{app}\L House.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/end /tn MaisonAgent"; Flags: runhidden; RunOnceId: "StopAgent"
