@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../mac_host.dart';
 import '../models.dart';
 import '../store.dart';
 import '../update.dart';
@@ -207,6 +208,18 @@ class SettingsPage extends StatelessWidget {
                       trailing: const Icon(CupertinoIcons.doc_on_doc),
                       onTap: () => Clipboard.setData(ClipboardData(text: code)),
                     ),
+                    if (Platform.isMacOS) ...[
+                      CupertinoListTile(
+                        title: const Text('Autoriser l\'écran'),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: () => openMacPrivacy('Privacy_ScreenCapture'),
+                      ),
+                      CupertinoListTile(
+                        title: const Text('Autoriser le contrôle'),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: () => openMacPrivacy('Privacy_Accessibility'),
+                      ),
+                    ],
                   ],
                 ),
               CupertinoListSection.insetGrouped(

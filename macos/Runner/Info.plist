@@ -28,5 +28,9 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>L House met le Mac en veille quand tu le demandes depuis un autre appareil.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>L House connecte tes AirPods ou ta manette au Mac.</string>
 </dict>
 </plist>

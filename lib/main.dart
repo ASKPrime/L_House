@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'mac_host.dart';
 import 'models.dart';
 import 'store.dart';
 import 'ui/common.dart';
@@ -16,6 +17,7 @@ import 'ui/update_dialog.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  startMacHost();
   runApp(
     ChangeNotifierProvider(
       create: (_) => HomeStore()..load(),

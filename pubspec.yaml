@@ -38,6 +38,9 @@ dependencies:
   pointycastle: ^4.0.0
   cupertino_ui: ^1.1.8
   bonsoir: ^7.1.6
+  # Agent intégré à l'app sur Mac (écran, contrôle, son, alimentation).
+  maison_agent:
+    path: agent
 
 dev_dependencies:
   flutter_test:

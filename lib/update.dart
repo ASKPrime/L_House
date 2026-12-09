@@ -24,8 +24,15 @@ class UpdateInfo {
   final int build;
   final String version;
   final String notes;
-  final String? windows, android;
-  UpdateInfo(this.build, this.version, this.notes, this.windows, this.android);
+  final String? windows, android, mac;
+  UpdateInfo(
+    this.build,
+    this.version,
+    this.notes,
+    this.windows,
+    this.android,
+    this.mac,
+  );
 
   factory UpdateInfo.fromJson(Map<String, dynamic> j) => UpdateInfo(
     j['build'] as int,
@@ -33,6 +40,7 @@ class UpdateInfo {
     j['notes'] as String? ?? '',
     j['windows'] as String?,
     j['android'] as String?,
+    j['mac'] as String?,
   );
 }
 
@@ -53,7 +61,7 @@ Future<UpdateInfo?> checkForUpdate({bool force = false}) async {
     if (info.build <= kBuild) return null;
     if (Platform.isWindows && info.windows == null) return null;
     if (Platform.isAndroid && info.android == null) return null;
-    if (Platform.isMacOS && macSourceDir() == null) return null;
+    if (Platform.isMacOS && info.mac == null) return null;
     return info;
   } catch (_) {
     return null;
@@ -124,28 +132,27 @@ Future<void> installUpdate(
     return;
   }
   if (Platform.isMacOS) {
-    // Le Mac recompile l'app depuis le projet (git pull + flutter build),
-    // la remplace dans Applications puis la relance.
-    final dir = macSourceDir()!;
-    await Process.start('/usr/bin/open', [
-      '-a',
-      'Terminal',
-      '$dir/Installer sur le Mac.command',
-    ]);
-    return;
-  }
-}
-
-/// Dossier du projet sur le Mac (écrit par « Installer sur le Mac.command »).
-String? macSourceDir() {
-  if (!Platform.isMacOS) return null;
-  try {
-    final f = File(
-      '${Platform.environment['HOME']}/Library/Application Support/L House/source.txt',
-    );
-    final dir = f.readAsStringSync().trim();
-    return Directory(dir).existsSync() ? dir : null;
-  } catch (_) {
-    return null;
+    final f = await _download(info.mac!, 'LHouse-maj.dmg', onProgress);
+    final exe = Platform.resolvedExecutable;
+    final i = exe.indexOf('.app/');
+    final app = i < 0 ? '/Applications/L House.app' : exe.substring(0, i + 4);
+    // Un petit script attend la fermeture de L House, remplace l'app par
+    // celle de l'image disque puis la relance.
+    final script = File('${Directory.systemTemp.path}/lhouse-maj.sh');
+    script.writeAsStringSync('''#!/bin/sh
+while kill -0 $pid 2>/dev/null; do sleep 0.3; done
+MNT=\$(mktemp -d)
+hdiutil attach -nobrowse -readonly -mountpoint "\$MNT" "${f.path}" || exit 1
+rm -rf "$app"
+ditto "\$MNT/L House.app" "$app"
+hdiutil detach "\$MNT" -force
+xattr -dr com.apple.quarantine "$app" 2>/dev/null
+rm -f "${f.path}"
+open "$app"
+''');
+    await Process.start('/bin/sh', [
+      script.path,
+    ], mode: ProcessStartMode.detached);
+    exit(0);
   }
 }

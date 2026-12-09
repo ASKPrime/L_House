@@ -1,0 +1,79 @@
+name: Mac et iPhone
+
+# Après chaque compilation réussie : L House.dmg (Mac) et L House.ipa
+# (iPhone, pour AltStore), ajoutés à la Release déjà publiée.
+# Fichier séparé : si GitHub tarde à fournir un Mac, le reste n'attend pas.
+on:
+  workflow_run:
+    workflows: ['Tests et compilation']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+
+jobs:
+  mac:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.LH_RELEASE_TOKEN || github.token }}
+      GH_REPO: ${{ secrets.LH_RELEASE_TOKEN && 'ASKPrime/L_House-Download' || github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Numéro de version
+        run: echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+      - run: flutter build macos --release --build-number=$BUILD --build-name=1.0.$BUILD --dart-define=LH_BUILD=$BUILD
+      # blueutil (connexion des AirPods/manette) rangé dans l'app, puis
+      # nouvelle signature locale de l'app.
+      - name: Bluetooth
+        continue-on-error: true
+        run: |
+          git clone --depth 1 https://github.com/toy/blueutil.git /tmp/blueutil
+          xcrun clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
+            -framework Foundation -framework IOBluetooth \
+            /tmp/blueutil/blueutil.m -o /tmp/blueutil/blueutil
+          APP="build/macos/Build/Products/Release/L House.app"
+          cp /tmp/blueutil/blueutil "$APP/Contents/Resources/blueutil"
+          codesign --force --deep --sign - "$APP"
+      - name: Image disque
+        run: |
+          mkdir -p dmg && cp -R "build/macos/Build/Products/Release/L House.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "L House" -srcfolder dmg -ov -format UDZO LHouse-Mac.dmg
+      - name: Ajouter à la Release
+        run: |
+          TAG="v1.0.$BUILD"
+          # La Release est créée par « Tests et compilation » juste avant.
+          for i in $(seq 1 20); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 15; done
+          gh release upload "$TAG" LHouse-Mac.dmg --clobber
+          gh release download "$TAG" -p latest.json -O latest.json --clobber
+          jq --arg mac "https://github.com/$GH_REPO/releases/download/$TAG/LHouse-Mac.dmg" \
+            '. + {mac: $mac}' latest.json > latest.new && mv latest.new latest.json
+          cat latest.json
+          gh release upload "$TAG" latest.json --clobber
+      # Version iPhone non signée (AltStore/SideStore la signent).
+      - name: Fichier iPhone
+        continue-on-error: true
+        run: |
+          flutter build ios --release --no-codesign --build-number=$BUILD --build-name=1.0.$BUILD --dart-define=LH_BUILD=$BUILD
+          mkdir -p ipa/Payload && cp -R build/ios/iphoneos/Runner.app ipa/Payload/
+          (cd ipa && zip -qry ../LHouse-iPhone.ipa Payload)
+          gh release upload "v1.0.$BUILD" LHouse-iPhone.ipa --clobber

@@ -19,6 +19,10 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
+    // Fermer la fenêtre la cache seulement : L House continue de tourner
+    // pour que le Mac reste pilotable.
+    self.isReleasedWhenClosed = false
+
     super.awakeFromNib()
   }
 }

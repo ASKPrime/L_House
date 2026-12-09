@@ -99,38 +99,6 @@ jobs:
   # Les machines Mac de GitHub sont rarement disponibles : compilation Mac
   # seulement à la demande (Actions › Run workflow). Le Mac se met à jour
   # avec « Installer sur le Mac.command ».
-  apple:
-    if: github.event_name == 'workflow_dispatch'
-    needs: tests
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter build macos --release
-      - name: Image disque
-        run: |
-          mkdir -p dmg && cp -R "build/macos/Build/Products/Release/L House.app" dmg/
-          ln -s /Applications dmg/Applications
-          hdiutil create -volname "L House" -srcfolder dmg -ov -format UDZO "L House.dmg"
-      # Version iPhone non signée (pour AltStore/SideStore, qui la signent).
-      - name: Fichier iPhone
-        run: |
-          flutter build ios --release --no-codesign
-          mkdir -p ipa/Payload && cp -R build/ios/iphoneos/Runner.app ipa/Payload/
-          (cd ipa && zip -qry "../L House.ipa" Payload)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: L House Mac
-          path: L House.dmg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: L House iPhone
-          path: L House.ipa
-
   # Publication des versions + latest.json pour les mises à jour dans l'app.
   # Avec le secret LH_RELEASE_TOKEN : dépôt public ASKPrime/L_House-Download
   # (le code reste privé). Sans : Release de ce dépôt.
@@ -166,7 +134,7 @@ jobs:
 
           - Windows : LHouse-Windows.exe (double-clic).
           - Android : LHouse.apk.
-          - Mac et iPhone : scripts « Installer sur le Mac.command » et « Créer le fichier iPhone.command » du projet.
+          - Mac : LHouse-Mac.dmg (ajouté quelques minutes plus tard).
 
           Les apps déjà installées proposent la mise à jour toute seules."
           gh release create "$TAG" out/* --title "L House 1.0.$BUILD" --notes "$NOTES" --latest

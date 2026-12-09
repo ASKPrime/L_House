@@ -19,7 +19,7 @@ Application native (Flutter) pour piloter toute la maison depuis Windows, macOS,
 
 ### Agent du MacBook
 
-Double-clic sur `Installer l'agent sur le Mac.command` : compile l'agent, le lance à chaque session et affiche le code. Une seule fois, autoriser « L House Agent » dans Réglages Système › Confidentialité et sécurité › **Enregistrement de l'écran** et **Accessibilité**. macOS ne permet pas d'éteindre un écran : résolution, image en direct, souris/clavier et alimentation seulement.
+Rien à installer : l'agent est intégré à l'app L House du Mac. Elle se lance à chaque session et reste active quand on ferme sa fenêtre. Le code agent est dans Réglages › Ce Mac, avec deux raccourcis pour autoriser L House une seule fois dans **Enregistrement de l'écran** et **Accessibilité**. macOS ne permet pas d'éteindre un écran : résolution, image en direct, souris/clavier et alimentation seulement.
 
 ### Agent du PC fixe
 
@@ -48,8 +48,8 @@ Chaque envoi sur `main` publie la page **Releases → « L House – dernière v
 
 - **Windows** : `L House pour Windows.exe`, double-clic. Installe l'app et l'agent, crée le raccourci « L House » sur le Bureau. (Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même.) Désinstallation : Paramètres → Applications.
 - **Android** : `L House.apk` (autoriser les sources inconnues).
-- **Mac** : `L House.dmg` (glisser dans Applications, première ouverture : clic droit → Ouvrir), ou double-clic sur `Installer sur le Mac.command` dans le dossier du projet : met à jour, compile et place « L House » dans Applications.
-- **iPhone sans câble vers le Mac** : `L House.ipa` à ouvrir avec AltStore/SideStore (installé une fois depuis le PC Windows).
+- **Mac** : `LHouse-Mac.dmg` dans les Releases. L'ouvrir, glisser L House dans Applications. Première ouverture : Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ». Les mises à jour se font ensuite dans l'app.
+- **iPhone sans câble vers le Mac** : `LHouse-iPhone.ipa` (Releases) à ouvrir avec AltStore/SideStore (installé une fois depuis le PC Windows).
 - **iPhone** : iPhone branché en USB, double-clic sur `Installer sur l'iPhone.command`. La première fois, choisir son Apple ID dans Xcode (`ios/Runner.xcworkspace` → Signing & Capabilities → Team), puis faire confiance au profil sur l'iPhone. Compte gratuit : à refaire tous les 7 jours ; compte Apple Developer (99 €/an) : TestFlight pour toute la famille.
 
 Pour une version figée, créer un tag `v1.0.0` : une Release du même nom est publiée.
