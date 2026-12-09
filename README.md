@@ -44,7 +44,8 @@ Chaque envoi sur `main` publie la page **Releases → « L House – dernière v
 
 - **Windows** : `L House pour Windows.exe`, double-clic. Installe l'app et l'agent, crée le raccourci « L House » sur le Bureau. (Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même.) Désinstallation : Paramètres → Applications.
 - **Android** : `L House.apk` (autoriser les sources inconnues).
-- **Mac** : double-clic sur `Installer sur le Mac.command` dans le dossier du projet : met à jour, compile et place « L House » dans Applications.
+- **Mac** : `L House.dmg` (glisser dans Applications, première ouverture : clic droit → Ouvrir), ou double-clic sur `Installer sur le Mac.command` dans le dossier du projet : met à jour, compile et place « L House » dans Applications.
+- **iPhone sans câble vers le Mac** : `L House.ipa` à ouvrir avec AltStore/SideStore (installé une fois depuis le PC Windows).
 - **iPhone** : iPhone branché en USB, double-clic sur `Installer sur l'iPhone.command`. La première fois, choisir son Apple ID dans Xcode (`ios/Runner.xcworkspace` → Signing & Capabilities → Team), puis faire confiance au profil sur l'iPhone. Compte gratuit : à refaire tous les 7 jours ; compte Apple Developer (99 €/an) : TestFlight pour toute la famille.
 
 Pour une version figée, créer un tag `v1.0.0` : une Release du même nom est publiée.

@@ -101,12 +101,35 @@ jobs:
           mkdir -p dmg && cp -R "build/macos/Build/Products/Release/L House.app" dmg/
           ln -s /Applications dmg/Applications
           hdiutil create -volname "L House" -srcfolder dmg -ov -format UDZO "L House.dmg"
-      # Vérifie que la version iPhone compile (la signature viendra avec le compte Apple Developer).
-      - run: flutter build ios --release --no-codesign
+      # Version iPhone non signée (pour AltStore/SideStore, qui la signent).
+      - name: Fichier iPhone
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir -p ipa/Payload && cp -R build/ios/iphoneos/Runner.app ipa/Payload/
+          (cd ipa && zip -qry "../L House.ipa" Payload)
       - uses: actions/upload-artifact@v4
         with:
           name: L House Mac
           path: L House.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: L House iPhone
+          path: L House.ipa
+      # Les machines Mac de GitHub sont parfois lentes à venir : ce job ajoute
+      # ses fichiers à la Release dès qu'il a fini, sans bloquer Windows/Android.
+      - name: Ajouter à la Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=derniere-version
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; fi
+          for i in $(seq 1 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release upload "$TAG" "L House.dmg" "L House.ipa" --clobber
 
   # Page de téléchargement simple : Releases › « Dernière version ».
   release:
@@ -126,9 +149,23 @@ jobs:
           ls -la dist
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             gh release create "$GITHUB_REF_NAME" dist/* --title "L House $GITHUB_REF_NAME" --generate-notes --target "$GITHUB_SHA"
+            exit 0
+          fi
+          TAG=derniere-version
+          NOTES="Mise à jour automatique à chaque changement ($(date -u +'%d/%m/%Y %H:%M') UTC, ${GITHUB_SHA::7}).
+
+          - Windows : « L House pour Windows.exe », double-clic (si Windows avertit : Informations complémentaires › Exécuter quand même).
+          - Mac : « L House.dmg », glisser L House dans Applications (première ouverture : clic droit › Ouvrir).
+          - Android : « L House.apk ».
+          - iPhone : « L House.ipa », à ouvrir avec AltStore ou SideStore.
+
+          Le fichier Mac/iPhone arrive quelques minutes après les autres (machines Mac de GitHub plus lentes)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Avance l'étiquette sur ce commit et remplace les fichiers.
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes "$NOTES" --latest
           else
-            gh release delete derniere-version --cleanup-tag -y || true
-            gh release create derniere-version dist/* --latest --target "$GITHUB_SHA" \
-              --title "L House – dernière version" \
-              --notes "Windows : télécharge « L House pour Windows.exe » et double-clique. Android : « L House.apk ». Mac et iPhone : double-clic sur « Installer sur le Mac.command » ou « Installer sur l'iPhone.command » dans le dossier du projet."
+            gh release create "$TAG" dist/* --latest --target "$GITHUB_SHA" \
+              --title "L House – dernière version" --notes "$NOTES"
           fi
