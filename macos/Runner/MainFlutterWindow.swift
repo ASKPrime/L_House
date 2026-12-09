@@ -16,6 +16,8 @@ class MainFlutterWindow: NSWindow {
     self.appearance = NSAppearance(named: .darkAqua)
     self.backgroundColor = NSColor(red: 0x2C / 255.0, green: 0x2C / 255.0, blue: 0x30 / 255.0, alpha: 1)
     self.minSize = NSSize(width: 380, height: 600)
+    // Taille par défaut 980 × 670, puis le Mac retient celle que tu choisis.
+    self.setFrameAutosaveName("LHouseMain")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
