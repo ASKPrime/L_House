@@ -14,12 +14,16 @@ const _bg = kBase;
 const _key = Color(0x1FFFFFFF);
 const _keyHi = Color(0x33FFFFFF);
 
-const _apps = <(String, String, Color)>[
-  ('Netflix', 'https://www.netflix.com/title', Color(0xFFE50914)),
-  ('YouTube', 'https://www.youtube.com', Color(0xFFFF0000)),
-  ('Prime Video', 'https://app.primevideo.com', Color(0xFF00A8E1)),
-  ('Disney+', 'https://www.disneyplus.com', Color(0xFF113CCF)),
-  ('Spotify', 'spotify://', Color(0xFF1DB954)),
+class _App {
+  final String name, link;
+  const _App(this.name, this.link);
+}
+
+const _apps = [
+  _App('Prime Video', 'https://app.primevideo.com'),
+  _App('YouTube', 'https://www.youtube.com'),
+  _App('Netflix', 'https://www.netflix.com/title'),
+  _App('Disney+', 'https://www.disneyplus.com'),
 ];
 
 enum _Phase { idle, connecting, connected, needsPairing, offline, noIp }
@@ -101,43 +105,122 @@ class _TvRemotePageState extends State<TvRemotePage> {
     }
   }
 
+  /// Vrai si la télécommande peut envoyer ; sinon guide vers l'étape manquante.
+  bool _canSend() {
+    switch (phase) {
+      case _Phase.connected:
+        return true;
+      case _Phase.needsPairing:
+        if (!busy) _pair();
+      case _Phase.offline:
+        _connect();
+      case _Phase.noIp:
+        openEditor(context, device!);
+      case _Phase.idle || _Phase.connecting:
+        break;
+    }
+    return false;
+  }
+
   void _press(int key) {
     HapticFeedback.lightImpact();
+    if (!_canSend()) return;
     guard(context, () => store.tvKey(device!, key));
   }
 
-  void _sources() {
-    showCupertinoModalPopup(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text('Source'),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _press(TvKey.tvInput);
-            },
-            child: const Text('Choisir sur la TV'),
+  void _app(String link) {
+    HapticFeedback.lightImpact();
+    if (!_canSend()) return;
+    guard(context, () => store.tvApp(device!, link));
+  }
+
+  Widget? _banner(Device d) {
+    final (
+      String title,
+      String text,
+      String? action,
+      VoidCallback? onTap,
+    ) = switch (phase) {
+      _Phase.connected => ('', '', null, null),
+      _Phase.idle || _Phase.connecting => (
+        'Connexion…',
+        'Recherche de la TV sur le réseau',
+        null,
+        null,
+      ),
+      _Phase.needsPairing => (
+        'Associer cette TV',
+        'Une seule fois : un code va s\'afficher sur la TV allumée.',
+        busy ? 'Préparation…' : 'Associer',
+        busy ? null : _pair,
+      ),
+      _Phase.offline => (
+        'TV injoignable',
+        'Éteinte ou sur un autre réseau.',
+        'Réessayer',
+        _connect,
+      ),
+      _Phase.noIp => (
+        'Adresse IP manquante',
+        'Renseigne l\'adresse IP de la TV.',
+        'Modifier',
+        () => openEditor(context, d),
+      ),
+    };
+    if (phase == _Phase.connected) return null;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: _key,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          if (phase == _Phase.idle || phase == _Phase.connecting) ...[
+            const CupertinoActivityIndicator(),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: CupertinoColors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  text,
+                  style: const TextStyle(
+                    color: Color(0xFF8E8E93),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
           ),
-          for (final (i, k) in [
-            (1, TvKey.hdmi1),
-            (2, TvKey.hdmi2),
-            (3, TvKey.hdmi3),
-            (4, TvKey.hdmi4),
-          ])
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _press(k);
-              },
-              child: Text('HDMI $i'),
+          if (action != null)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              minimumSize: Size.zero,
+              color: CupertinoColors.white,
+              borderRadius: BorderRadius.circular(12),
+              onPressed: onTap,
+              child: Text(
+                action,
+                style: const TextStyle(
+                  color: CupertinoColors.black,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
         ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Annuler'),
-        ),
       ),
     );
   }
@@ -179,130 +262,55 @@ class _TvRemotePageState extends State<TvRemotePage> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
-                  child: switch (phase) {
-                    _Phase.connected => _remote(d, tv),
-                    _Phase.idle || _Phase.connecting => const Center(
-                      child: CupertinoActivityIndicator(radius: 14),
-                    ),
-                    _Phase.needsPairing => _info(
-                      CupertinoIcons.link,
-                      'Associer cette TV',
-                      'Une seule fois : un code à 6 caractères va s\'afficher sur la TV. Elle doit être allumée.',
-                      busy ? null : _pair,
-                      busy ? 'Préparation…' : 'Afficher le code sur la TV',
-                    ),
-                    _Phase.offline => _info(
-                      CupertinoIcons.wifi_slash,
-                      'TV injoignable',
-                      'Elle est peut-être éteinte complètement ou sur un autre réseau.${error == null ? '' : '\n\n$error'}',
-                      _connect,
-                      'Réessayer',
-                    ),
-                    _Phase.noIp => _info(
-                      CupertinoIcons.number,
-                      'Adresse IP à renseigner',
-                      'Indique l\'adresse IP de la TV, ou utilise la recherche automatique dans Réglages.',
-                      () => openEditor(context, d),
-                      'Modifier',
-                    ),
-                  },
+                  child: _remote(d, tv),
                 ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _info(
-    IconData icon,
-    String title,
-    String text,
-    VoidCallback? action,
-    String label,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 56, color: CupertinoColors.systemGrey),
-          const SizedBox(height: 16),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              color: CupertinoColors.white,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: CupertinoColors.systemGrey),
-          ),
-          const SizedBox(height: 22),
-          CupertinoButton(
-            color: CupertinoColors.white,
-            disabledColor: const Color(0x66FFFFFF),
-            borderRadius: BorderRadius.circular(14),
-            onPressed: action,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: CupertinoColors.black,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          if (device != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: _PcSwitch(tv: device!),
-            ),
-        ],
       ),
     );
   }
 
   Widget _remote(Device d, TvState tv) {
-    final status = tv.isOn == false
+    final status = phase != _Phase.connected
+        ? ''
+        : tv.isOn == false
         ? 'En veille'
         : tv.volume != null
         ? 'Volume ${tv.volume}${tv.muted == true ? ' · muet' : ''}'
         : 'Connectée';
+    final banner = _banner(d);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
       children: [
+        ?banner,
         Row(
           children: [
             Expanded(
               child: Text(
                 status,
-                style: const TextStyle(
-                  color: CupertinoColors.systemGrey,
-                  fontSize: 14,
-                ),
+                style: const TextStyle(color: Color(0xFF8E8E93), fontSize: 14),
               ),
             ),
             _RoundKey(
-              size: 48,
-              color: tv.isOn == false ? _key : CupertinoColors.systemRed,
+              size: 46,
+              color: tv.isOn == false || phase != _Phase.connected
+                  ? _key
+                  : CupertinoColors.systemRed,
               onTap: () => _press(TvKey.power),
               child: const Icon(
                 CupertinoIcons.power,
                 color: CupertinoColors.white,
-                size: 22,
+                size: 21,
               ),
             ),
           ],
         ),
         _PcSwitch(tv: d),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Center(child: _DPad(onKey: _press)),
-        const SizedBox(height: 26),
+        const SizedBox(height: 22),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
@@ -327,84 +335,69 @@ class _TvRemotePageState extends State<TvRemotePage> {
                 color: CupertinoColors.white,
               ),
             ),
+            _RoundKey(
+              onTap: () => _press(TvKey.mute),
+              child: Icon(
+                tv.muted == true
+                    ? CupertinoIcons.speaker_slash_fill
+                    : CupertinoIcons.speaker_fill,
+                color: CupertinoColors.white,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 18),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _Rocker(
-              label: 'VOL',
-              up: () => _press(TvKey.volumeUp),
-              down: () => _press(TvKey.volumeDown),
-              upIcon: CupertinoIcons.plus,
-              downIcon: CupertinoIcons.minus,
+            Expanded(
+              child: _Rocker(
+                label: 'Volume',
+                up: () => _press(TvKey.volumeUp),
+                down: () => _press(TvKey.volumeDown),
+                upIcon: CupertinoIcons.plus,
+                downIcon: CupertinoIcons.minus,
+              ),
             ),
-            Column(
-              children: [
-                _RoundKey(
-                  onTap: () => _press(TvKey.mute),
-                  child: Icon(
-                    tv.muted == true
-                        ? CupertinoIcons.speaker_slash_fill
-                        : CupertinoIcons.speaker_fill,
-                    color: CupertinoColors.white,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _RoundKey(
-                  onTap: _sources,
-                  child: const Icon(
-                    CupertinoIcons.rectangle_on_rectangle,
-                    color: CupertinoColors.white,
-                  ),
-                ),
-              ],
-            ),
-            _Rocker(
-              label: 'CH',
-              up: () => _press(TvKey.channelUp),
-              down: () => _press(TvKey.channelDown),
-              upIcon: CupertinoIcons.chevron_up,
-              downIcon: CupertinoIcons.chevron_down,
+            const SizedBox(width: 14),
+            Expanded(
+              child: _Rocker(
+                label: 'Chaîne',
+                up: () => _press(TvKey.channelUp),
+                down: () => _press(TvKey.channelDown),
+                upIcon: CupertinoIcons.chevron_up,
+                downIcon: CupertinoIcons.chevron_down,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 28),
-        const Text(
-          'APPLICATIONS',
-          style: TextStyle(
-            color: CupertinoColors.systemGrey,
-            fontSize: 12,
-            letterSpacing: 0.6,
-          ),
-        ),
+        const SizedBox(height: 26),
+        const _Label('SOURCE'),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        Row(
           children: [
-            for (final a in _apps)
-              CupertinoButton(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                color: a.$3,
-                borderRadius: BorderRadius.circular(12),
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  guard(context, () => store.tvApp(d, a.$2));
-                },
-                child: Text(
-                  a.$1,
-                  style: const TextStyle(
-                    color: CupertinoColors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                  ),
+            for (final (i, k) in [
+              (1, TvKey.hdmi1),
+              (2, TvKey.hdmi2),
+              (3, TvKey.hdmi3),
+              (4, TvKey.hdmi4),
+            ])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: _Pill(label: 'HDMI $i', onTap: () => _press(k)),
                 ),
               ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _Pill(label: 'Choisir sur la TV', onTap: () => _press(TvKey.tvInput)),
+        const SizedBox(height: 26),
+        const _Label('APPLICATIONS'),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final a in _apps) _AppIcon(app: a, onTap: () => _app(a.link)),
           ],
         ),
       ],
@@ -457,32 +450,184 @@ class _Rocker extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget half(IconData i, VoidCallback f) => CupertinoButton(
       padding: EdgeInsets.zero,
-      minimumSize: const Size(64, 56),
+      minimumSize: const Size(52, 52),
       onPressed: f,
       child: SizedBox(
-        width: 64,
-        height: 56,
-        child: Icon(i, color: CupertinoColors.white),
+        width: 52,
+        height: 52,
+        child: Icon(i, color: CupertinoColors.white, size: 22),
       ),
     );
     return Container(
-      width: 64,
+      height: 56,
       decoration: BoxDecoration(
         color: _key,
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(28),
       ),
-      child: Column(
+      child: Row(
         children: [
-          half(upIcon, up),
-          Text(
-            label,
-            style: const TextStyle(
-              color: CupertinoColors.systemGrey,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          half(downIcon, down),
+          Expanded(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF8E8E93),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          half(downIcon, down),
+          half(upIcon, up),
+        ],
+      ),
+    );
+  }
+}
+
+class _Label extends StatelessWidget {
+  final String text;
+  const _Label(this.text);
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      color: Color(0xFF8E8E93),
+      fontSize: 12,
+      letterSpacing: 0.6,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+}
+
+class _Pill extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _Pill({required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => CupertinoButton(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    minimumSize: Size.zero,
+    color: _key,
+    borderRadius: BorderRadius.circular(14),
+    onPressed: onTap,
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: CupertinoColors.white,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+/// Icônes d'applications dessinées (pas d'image externe).
+class _AppIcon extends StatelessWidget {
+  final _App app;
+  final VoidCallback onTap;
+  const _AppIcon({required this.app, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 64.0;
+    final Widget face = switch (app.name) {
+      'Netflix' => Container(
+        color: const Color(0xFF000000),
+        alignment: Alignment.center,
+        child: const Text(
+          'N',
+          style: TextStyle(
+            color: Color(0xFFE50914),
+            fontSize: 40,
+            fontWeight: FontWeight.w900,
+            height: 1,
+          ),
+        ),
+      ),
+      'YouTube' => Container(
+        color: CupertinoColors.white,
+        alignment: Alignment.center,
+        child: Container(
+          width: 40,
+          height: 28,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF0000),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(
+            CupertinoIcons.play_arrow_solid,
+            color: CupertinoColors.white,
+            size: 18,
+          ),
+        ),
+      ),
+      'Prime Video' => Container(
+        color: const Color(0xFF1A242F),
+        alignment: Alignment.center,
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'prime',
+              style: TextStyle(
+                color: CupertinoColors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                height: 1,
+              ),
+            ),
+            Text(
+              'video',
+              style: TextStyle(
+                color: Color(0xFF00A8E1),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+      _ => Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0B1B48), Color(0xFF1240A8)],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: const Text(
+          'Disney+',
+          style: TextStyle(
+            color: CupertinoColors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            fontStyle: FontStyle.italic,
+          ),
+        ),
+      ),
+    };
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: SizedBox(width: size, height: size, child: face),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: size + 12,
+            child: Text(
+              app.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFFAEAEB2), fontSize: 11.5),
+            ),
+          ),
         ],
       ),
     );

@@ -145,6 +145,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     final list = pc == null ? null : s.displays[pc.id];
     final disp = list?.where((x) => x.id == pcDisplayId).firstOrNull;
     return CupertinoFormSection.insetGrouped(
+      backgroundColor: const Color(0x00000000),
       header: const Text('BRANCHÉE À UN PC'),
       footer: const Text(
         'Permet d\'afficher ou non le PC sur cette TV sans débrancher le câble HDMI.',
@@ -257,6 +258,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
         child: ListView(
           children: [
             CupertinoFormSection.insetGrouped(
+              backgroundColor: const Color(0x00000000),
               header: const Text('APPAREIL'),
               children: [
                 CupertinoTextFormFieldRow(
@@ -287,6 +289,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
               ],
             ),
             CupertinoFormSection.insetGrouped(
+              backgroundColor: const Color(0x00000000),
               header: const Text('RÉSEAU'),
               footer: Text(switch (d.kind) {
                 DeviceKind.computer => 'L\'adresse MAC sert à allumer l\'ordinateur à distance. Windows : ipconfig /all (« Adresse physique » de la carte Ethernet).',
@@ -315,6 +318,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
             ),
             if (d.kind == DeviceKind.computer)
               CupertinoFormSection.insetGrouped(
+                backgroundColor: const Color(0x00000000),
                 header: const Text('AGENT MAISON'),
                 footer: const Text(
                   'Code affiché par MaisonAgent.exe sur le PC (écrans, résolution, extinction).',
@@ -331,6 +335,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
               ),
             if (d.kind == DeviceKind.tv) _pcSection(s),
             CupertinoListSection.insetGrouped(
+              backgroundColor: const Color(0x00000000),
               children: [
                 CupertinoListTile(
                   title: const Center(

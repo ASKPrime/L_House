@@ -80,6 +80,7 @@ class _SearchPageState extends State<_SearchPage> {
         child: ListView(
           children: [
             CupertinoListSection.insetGrouped(
+              backgroundColor: const Color(0x00000000),
               header: Text('$what trouvées'.toUpperCase()),
               footer: Text(
                 widget.kind == DeviceKind.tv
@@ -112,6 +113,7 @@ class _SearchPageState extends State<_SearchPage> {
               ],
             ),
             CupertinoListSection.insetGrouped(
+              backgroundColor: const Color(0x00000000),
               children: [
                 CupertinoListTile(
                   leading: const Icon(CupertinoIcons.arrow_clockwise),

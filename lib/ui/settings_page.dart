@@ -97,6 +97,7 @@ class SettingsPage extends StatelessWidget {
             children: [
               if (s.profile != null)
                 CupertinoListSection.insetGrouped(
+                  backgroundColor: const Color(0x00000000),
                   header: const Text('COMPTE'),
                   children: [
                     CupertinoListTile(
@@ -116,6 +117,7 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               CupertinoListSection.insetGrouped(
+                backgroundColor: const Color(0x00000000),
                 header: const Text('PIÈCES'),
                 children: [
                   for (final r in s.rooms)
@@ -151,6 +153,7 @@ class SettingsPage extends StatelessWidget {
               ),
               for (final k in DeviceKind.values)
                 CupertinoListSection.insetGrouped(
+                  backgroundColor: const Color(0x00000000),
                   header: Text(switch (k) {
                     DeviceKind.tv => 'TÉLÉVISIONS',
                     DeviceKind.light => 'ÉCLAIRAGE',
@@ -185,6 +188,7 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               CupertinoListSection.insetGrouped(
+                backgroundColor: const Color(0x00000000),
                 header: const Text('À PROPOS'),
                 footer: const Text(
                   'Tout fonctionne en local, sur le Wi-Fi de la maison. Aucun compte ni serveur externe.',

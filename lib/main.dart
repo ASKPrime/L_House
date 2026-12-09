@@ -39,7 +39,7 @@ class MaisonApp extends StatelessWidget {
         brightness: Brightness.dark,
         primaryColor: CupertinoColors.white,
         scaffoldBackgroundColor: Color(0xFF0D0D10),
-        barBackgroundColor: Color(0xCC111114),
+        barBackgroundColor: Color(0xB32C2C30),
       ),
       home: const Root(),
     );
@@ -96,7 +96,7 @@ class RootTabs extends StatelessWidget {
     if (tabs.length == 1) return _pageFor(tabs.first);
     return CupertinoTabScaffold(
       tabBar: CupertinoTabBar(
-        backgroundColor: const Color(0xD9101013),
+        backgroundColor: const Color(0xD9070708),
         activeColor: CupertinoColors.white,
         inactiveColor: const Color(0xFF636366),
         border: const Border(

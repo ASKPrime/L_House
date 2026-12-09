@@ -126,6 +126,7 @@ class _LightPageState extends State<LightPage> {
                     ),
                   ),
                   CupertinoListSection.insetGrouped(
+                    backgroundColor: const Color(0x00000000),
                     header: const Text('COULEURS'),
                     children: [
                       Padding(
@@ -174,6 +175,7 @@ class _LightPageState extends State<LightPage> {
                     ],
                   ),
                   CupertinoListSection.insetGrouped(
+                    backgroundColor: const Color(0x00000000),
                     header: const Text('BLANCS'),
                     children: [
                       Padding(

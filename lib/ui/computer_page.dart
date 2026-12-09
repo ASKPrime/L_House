@@ -150,14 +150,8 @@ class _ComputerPageState extends State<ComputerPage> {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      if (online && agent) ...[
-                        const _Header('Écrans'),
-                        if (displays == null && agentError == null)
-                          const Padding(
-                            padding: EdgeInsets.all(20),
-                            child: CupertinoActivityIndicator(),
-                          ),
-                        if (agentError != null)
+                      if (!isMac) ...[
+                        if (agentError != null && agent && online)
                           _Pad(
                             Text(
                               agentError,
@@ -166,12 +160,30 @@ class _ComputerPageState extends State<ComputerPage> {
                               ),
                             ),
                           ),
-                        for (final disp in displays ?? const <PcDisplay>[])
-                          _DisplayCard(
-                            pc: d,
-                            display: disp,
-                            onMode: () => _pickMode(d, disp),
+                        CupertinoListSection.insetGrouped(
+                          backgroundColor: const Color(0x00000000),
+                          header: const Text('ÉCRANS'),
+                          footer: const Text(
+                            'Touche un écran allumé pour changer sa résolution.',
+                            style: TextStyle(
+                              color: Color(0xFF8E8E93),
+                              fontSize: 13,
+                            ),
                           ),
+                          children: [
+                            for (final disp
+                                in (agent && online && displays != null)
+                                    ? displays
+                                    : _placeholderDisplays(s, d))
+                              _DisplayRow(
+                                pc: d,
+                                display: disp,
+                                ready: agent && online && displays != null,
+                                onMode: () => _pickMode(d, disp),
+                                onBlocked: () => _blocked(d, online, agent),
+                              ),
+                          ],
+                        ),
                         const _Header('Alimentation'),
                         _Pad(
                           Row(
@@ -179,33 +191,40 @@ class _ComputerPageState extends State<ComputerPage> {
                               _PowerButton(
                                 CupertinoIcons.lock_fill,
                                 'Verrouiller',
-                                () =>
-                                    guard(context, () => s.pcPower(d, 'lock')),
+                                () => _ready(d, online, agent)
+                                    ? guard(context, () => s.pcPower(d, 'lock'))
+                                    : null,
                               ),
                               _PowerButton(
                                 CupertinoIcons.moon_fill,
                                 'Veille',
-                                () => _confirmPower(
-                                  d,
-                                  'sleep',
-                                  'Mettre en veille',
-                                ),
+                                () => _ready(d, online, agent)
+                                    ? _confirmPower(
+                                        d,
+                                        'sleep',
+                                        'Mettre en veille',
+                                      )
+                                    : null,
                               ),
                               _PowerButton(
                                 CupertinoIcons.arrow_clockwise,
                                 'Redémarrer',
-                                () => _confirmPower(d, 'restart', 'Redémarrer'),
+                                () => _ready(d, online, agent)
+                                    ? _confirmPower(d, 'restart', 'Redémarrer')
+                                    : null,
                               ),
                               _PowerButton(
                                 CupertinoIcons.power,
                                 'Éteindre',
-                                () => _confirmPower(d, 'shutdown', 'Éteindre'),
+                                () => _ready(d, online, agent)
+                                    ? _confirmPower(d, 'shutdown', 'Éteindre')
+                                    : null,
                               ),
                             ],
                           ),
                         ),
+                        if (!agent) _AgentSetup(device: d),
                       ],
-                      if (online && !agent && !isMac) _AgentSetup(device: d),
                       if (isMac)
                         const _Pad(
                           Text(
@@ -251,6 +270,66 @@ class _ComputerPageState extends State<ComputerPage> {
         ),
       ),
     );
+  }
+
+  bool _ready(Device d, bool online, bool agent) {
+    if (online && agent) return true;
+    _blocked(d, online, agent);
+    return false;
+  }
+
+  void _blocked(Device d, bool online, bool agent) {
+    if (!agent) {
+      showMessage(
+        context,
+        'Agent requis',
+        'Installe MaisonAgent.exe sur le PC puis saisis son code (menu ⋯). Ensuite, écrans et alimentation se pilotent d\'ici.',
+      );
+    } else {
+      showMessage(
+        context,
+        '${d.name} est éteint',
+        'Allume-le avec le bouton en bas.',
+      );
+    }
+  }
+
+  List<PcDisplay> _placeholderDisplays(HomeStore s, Device pc) {
+    final tv = s.devices
+        .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
+        .firstOrNull;
+    return [
+      PcDisplay.fromJson(const {
+        'id': 'v24',
+        'name': 'Écran 24" vertical',
+        'active': true,
+        'width': 1080,
+        'height': 1920,
+        'hz': 60,
+        'x': 0,
+        'y': 0,
+        'connection': '',
+      }),
+      PcDisplay.fromJson(const {
+        'id': 'h27',
+        'name': 'Écran 27"',
+        'active': true,
+        'primary': true,
+        'width': 2560,
+        'height': 1440,
+        'hz': 144,
+        'x': 1080,
+        'y': 240,
+        'connection': '',
+      }),
+      if (tv != null)
+        PcDisplay.fromJson({
+          'id': tv.pcDisplayId.isEmpty ? 'tv' : tv.pcDisplayId,
+          'name': tv.name,
+          'active': false,
+          'connection': 'HDMI',
+        }),
+    ];
   }
 
   void _connect(Device d, String? displayId) {
@@ -357,8 +436,14 @@ class _MonitorsHero extends StatelessWidget {
               ),
           ]
         : <(PcDisplay?, Rect)>[
-            (null, const Rect.fromLTWH(0, 420, 2560, 1440)), // 27" horizontal
-            (null, const Rect.fromLTWH(2560, 0, 1080, 1920)), // 24" vertical
+            (
+              null,
+              const Rect.fromLTWH(0, 0, 1080, 1920),
+            ), // 24" vertical, à gauche
+            (
+              null,
+              const Rect.fromLTWH(1080, 240, 2560, 1440),
+            ), // 27" horizontal
           ];
     final bounds = rects
         .map((r) => r.$2)
@@ -457,14 +542,18 @@ class _Header extends StatelessWidget {
   );
 }
 
-class _DisplayCard extends StatelessWidget {
+class _DisplayRow extends StatelessWidget {
   final Device pc;
   final PcDisplay display;
+  final bool ready;
   final VoidCallback onMode;
-  const _DisplayCard({
+  final VoidCallback onBlocked;
+  const _DisplayRow({
     required this.pc,
     required this.display,
+    required this.ready,
     required this.onMode,
+    required this.onBlocked,
   });
 
   @override
@@ -475,70 +564,46 @@ class _DisplayCard extends StatelessWidget {
           (t) =>
               t.kind == DeviceKind.tv &&
               t.pcId == pc.id &&
-              t.pcDisplayId == display.id,
+              (t.pcDisplayId == display.id ||
+                  (!ready && display.name == t.name)),
         )
         .firstOrNull;
-    return _Pad(
-      GestureDetector(
-        onTap: display.active && display.modes.isNotEmpty ? onMode : null,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          decoration: BoxDecoration(
-            color: _card,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                tv != null ? CupertinoIcons.tv : CupertinoIcons.desktopcomputer,
-                color: display.active
-                    ? CupertinoColors.white
-                    : const Color(0xFF48484A),
-                size: 28,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tv?.name ?? display.name,
-                      style: const TextStyle(
-                        color: CupertinoColors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      display.active
-                          ? [
-                              display.resolution,
-                              display.connection,
-                              if (display.primary) 'principal',
-                            ].where((e) => e.isNotEmpty).join(' · ')
-                          : 'Déconnecté · ${display.connection}',
-                      style: const TextStyle(color: _grey, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-              CupertinoSwitch(
-                value: display.active,
-                activeTrackColor: CupertinoColors.activeGreen,
-                onChanged: (v) {
-                  haptic();
-                  guard(
-                    context,
-                    () => tv != null
-                        ? s.setTvShowsPc(tv, v)
-                        : s.setDisplay(pc, display.id, v),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
+    final icon = tv != null
+        ? CupertinoIcons.tv
+        : display.portrait
+        ? CupertinoIcons.device_phone_portrait
+        : CupertinoIcons.desktopcomputer;
+    final detail = display.active
+        ? [
+            display.resolution,
+            display.connection,
+            if (display.primary) 'principal',
+          ].where((e) => e.isNotEmpty).join(' · ')
+        : 'Éteint${display.connection.isEmpty ? '' : ' · ${display.connection}'}';
+    return CupertinoListTile(
+      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+      leading: Icon(
+        icon,
+        color: display.active ? CupertinoColors.white : const Color(0xFF636366),
+      ),
+      title: Text(tv?.name ?? display.name),
+      subtitle: Text(detail),
+      onTap: !ready
+          ? onBlocked
+          : (display.active && display.modes.isNotEmpty ? onMode : null),
+      trailing: CupertinoSwitch(
+        value: display.active,
+        activeTrackColor: CupertinoColors.activeGreen,
+        onChanged: (v) {
+          haptic();
+          if (!ready) return onBlocked();
+          guard(
+            context,
+            () => tv != null
+                ? s.setTvShowsPc(tv, v)
+                : s.setDisplay(pc, display.id, v),
+          );
+        },
       ),
     );
   }
