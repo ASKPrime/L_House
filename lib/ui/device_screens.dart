@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -65,7 +67,26 @@ class _PlainScreen extends StatelessWidget {
   }
 }
 
-/// Écran de la TV (image du PC en direct quand la TV affiche le PC fixe).
+/// Logo affiché sur l'écran de la TV pendant une app de streaming (l'image
+/// de ces apps est protégée : une capture serait noire).
+const _streamingLogos = {
+  'com.netflix': 'netflix',
+  'youtube': 'youtube',
+  'spotify': 'spotify',
+  'amazonvideo': 'prime',
+  'disney': 'disney',
+};
+
+String? _logoFor(String? app) {
+  if (app == null) return null;
+  for (final e in _streamingLogos.entries) {
+    if (app.contains(e.key)) return 'assets/apps/${e.value}.png';
+  }
+  return null;
+}
+
+/// Écran de la TV : image du PC quand elle l'affiche, logo de l'app de
+/// streaming en cours, sinon l'image de la TV elle-même (mode développeur).
 class TvScreen extends StatelessWidget {
   final Device tv;
   final bool on;
@@ -75,6 +96,7 @@ class TvScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
     final pc = s.device(tv.pcId);
+    final st = s.tvState(tv);
     Widget? live;
     if (pc != null && s.hasAgent(pc) && s.tvShowsPc(tv) == true) {
       live = LiveScreen(
@@ -83,12 +105,78 @@ class TvScreen extends StatelessWidget {
             .streamUri(tv.pcDisplayId, width: 480, fps: 20, quality: 55),
         placeholder: const Center(child: CupertinoActivityIndicator()),
       );
+    } else if (st.isOn == true && _logoFor(st.app) != null) {
+      live = ColoredBox(
+        color: const Color(0xFF000000),
+        child: Center(
+          child: Image.asset(_logoFor(st.app)!, width: 64, height: 64),
+        ),
+      );
+    } else if (st.isOn == true) {
+      live = _TvImage(tv: tv);
     }
     return _PlainScreen(
       aspect: 16 / 9,
       label: _inches(tv.model) ?? 'TV',
       on: on || live != null,
       live: live,
+    );
+  }
+}
+
+/// Image de la TV par ADB, en pause quand elle n'est pas visible.
+class _TvImage extends StatefulWidget {
+  final Device tv;
+  const _TvImage({required this.tv});
+
+  @override
+  State<_TvImage> createState() => _TvImageState();
+}
+
+class _TvImageState extends State<_TvImage> {
+  Stream<Uint8List>? _frames;
+  Uint8List? _last;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _frames == null) {
+      _frames = context.read<HomeStore>().tvFrames(widget.tv);
+    } else if (!visible) {
+      _frames = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<HomeStore>().tvImageState[widget.tv.id];
+    Widget body(Uint8List? img) {
+      if (img != null) {
+        return Image.memory(img, fit: BoxFit.cover, gaplessPlayback: true);
+      }
+      if (state == 'approve') {
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'Sur la TV, choisis « Toujours autoriser » puis OK',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xCCFFFFFF), fontSize: 12),
+            ),
+          ),
+        );
+      }
+      return const SizedBox.expand();
+    }
+
+    if (_frames == null) return body(_last);
+    return StreamBuilder<Uint8List>(
+      stream: _frames,
+      builder: (ctx, snap) {
+        if (snap.data != null) _last = snap.data;
+        return body(_last);
+      },
     );
   }
 }

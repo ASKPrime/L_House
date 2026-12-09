@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_agent.dart';
 import 'models.dart';
+import 'net/adb.dart';
 import 'net/agent_client.dart';
 import 'net/android_tv.dart';
 import 'net/certificate.dart';
@@ -576,6 +577,81 @@ class HomeStore extends ChangeNotifier {
 
   TvState tvState(Device d) => tvs[d.id] ?? const TvState();
 
+  // ---------- Image de la TV (ADB, mode développeur) ----------
+
+  static const _kAdbKey = 'adb.key.v1';
+  AdbKey? _adbKey;
+  final _adb = <String, AdbConnection>{};
+
+  /// 'approve' : la TV attend « Autoriser » ; 'off' : débogage réseau coupé.
+  final tvImageState = <String, String>{};
+
+  Future<AdbKey> _getAdbKey() async {
+    if (_adbKey != null) return _adbKey!;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kAdbKey);
+    if (raw != null) {
+      try {
+        return _adbKey = AdbKey.fromJson(jsonDecode(raw));
+      } catch (_) {}
+    }
+    final k = await compute(_generateAdbKey, null);
+    await prefs.setString(_kAdbKey, jsonEncode(k.toJson()));
+    return _adbKey = k;
+  }
+
+  void _setImageState(Device tv, String? v) {
+    if (tvImageState[tv.id] == v) return;
+    v == null ? tvImageState.remove(tv.id) : tvImageState[tv.id] = v;
+    notifyListeners();
+  }
+
+  /// Images de l'écran de la TV, environ une par seconde, tant qu'on écoute.
+  Stream<Uint8List> tvFrames(Device tv) {
+    var stopped = false;
+    late StreamController<Uint8List> ctrl;
+    Future<void> run() async {
+      while (!stopped && tv.ip.isNotEmpty) {
+        var conn = _adb[tv.id];
+        try {
+          if (conn == null || !conn.isConnected) {
+            if (!await isReachable(tv.ip, [kAdbPort])) {
+              _setImageState(tv, 'off');
+              await Future.delayed(const Duration(seconds: 10));
+              continue;
+            }
+            conn = _adb[tv.id] = AdbConnection(tv.ip, await _getAdbKey());
+            final c = conn;
+            final waiting = Timer.periodic(const Duration(seconds: 1), (_) {
+              if (c.waitingApproval) _setImageState(tv, 'approve');
+            });
+            try {
+              await c.connect();
+            } finally {
+              waiting.cancel();
+            }
+          }
+          final started = DateTime.now();
+          final png = await conn.screenshot();
+          _setImageState(tv, null);
+          if (png.length > 100 && !stopped) ctrl.add(png);
+          final wait = 900 - DateTime.now().difference(started).inMilliseconds;
+          if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
+        } catch (_) {
+          conn?.close();
+          _adb.remove(tv.id);
+          await Future.delayed(const Duration(seconds: 3));
+        }
+      }
+    }
+
+    ctrl = StreamController<Uint8List>(
+      onListen: run,
+      onCancel: () => stopped = true,
+    );
+    return ctrl.stream;
+  }
+
   Future<AndroidTvPairing> startPairing(Device d) async {
     final p = AndroidTvPairing(d.ip, await identity());
     await p.start();
@@ -706,6 +782,8 @@ class HomeStore extends ChangeNotifier {
 }
 
 ClientIdentity _generateIdentity(Object? _) => ClientIdentity.generate();
+
+AdbKey _generateAdbKey(Object? _) => AdbKey.generate();
 
 class ModeException implements Exception {
   final String message;
