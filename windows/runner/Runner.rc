@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "fr.alexis.maison" "\0"
-            VALUE "FileDescription", "maison" "\0"
+            VALUE "CompanyName", "Alexis" "\0"
+            VALUE "FileDescription", "L House" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "maison" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 fr.alexis.maison. All rights reserved." "\0"
-            VALUE "OriginalFilename", "maison.exe" "\0"
-            VALUE "ProductName", "maison" "\0"
+            VALUE "InternalName", "L House" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Alexis. All rights reserved." "\0"
+            VALUE "OriginalFilename", "L House.exe" "\0"
+            VALUE "ProductName", "L House" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

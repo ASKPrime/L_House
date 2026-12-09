@@ -17,14 +17,9 @@ Application native (Flutter) pour piloter toute la maison depuis Windows, macOS,
 - **Agent Windows** (`agent/`, fichier `MaisonAgent.exe`) : liste des écrans du PC, activer/désactiver chaque écran, changer la résolution, verrouiller, veille, redémarrer, éteindre.
 - **TV branchée au PC** : interrupteur « PC fixe sur la TV » qui active ou coupe l'écran TV côté Windows (et bascule la TV sur la bonne entrée HDMI) sans débrancher le câble.
 
-### Installer l'agent sur le PC fixe
+### Agent du PC fixe
 
-1. Télécharger `MaisonAgent` (onglet Actions → dernier passage → Artifacts) et placer `MaisonAgent.exe` dans un dossier fixe, par exemple `C:\Maison\`.
-2. Ouvrir un terminal **en administrateur** dans ce dossier et lancer `MaisonAgent.exe --install` : démarrage automatique à l'ouverture de session et règle de pare-feu (réseau privé, port 47800).
-3. Noter le **code** affiché, puis dans l'app : PC fixe → ⋯ → Adresse IP + Code.
-4. Dans la fiche de la TV : « Ordinateur » = PC fixe, « Écran du PC » = la TV, et l'entrée HDMI.
-
-Désinstaller : `MaisonAgent.exe --uninstall`.
+Il est inclus dans l'installateur Windows (démarrage automatique, pare-feu réseau privé, port 47800). Le **code** à saisir sur les autres appareils s'affiche dans L House sur le PC : Réglages → CE PC. Dans la fiche de la TV : « Ordinateur » = PC fixe, « Écran du PC » = la TV, et l'entrée HDMI.
 
 ## Étape 1
 
@@ -43,17 +38,16 @@ Désinstaller : `MaisonAgent.exe --uninstall`.
 | TV | Rien : l'app affiche un code sur la TV au premier usage |
 | PC Windows | BIOS Asus : activer *Power On By PCI-E* (Wake-on-LAN) ; Windows : Gestionnaire de périphériques → carte réseau → *Autoriser ce périphérique à sortir l'ordinateur de la veille* et désactiver le *démarrage rapide*. Noter l'adresse MAC (`ipconfig /all`) dans l'app. |
 
-## Télécharger l'application
+## Installer L House
 
-Chaque envoi sur `main` lance les tests puis compile l'app (onglet **Actions** du dépôt → dernier passage → section *Artifacts*) :
+Chaque envoi sur `main` publie la page **Releases → « L House – dernière version »** :
 
-- `Maison-android` : fichier `.apk` à installer sur le Galaxy (autoriser les sources inconnues).
-- `Maison-windows` : dossier zippé, lancer `maison.exe`.
-- `Maison-macos` : `Maison.app` (clic droit → Ouvrir la première fois).
+- **Windows** : `L House pour Windows.exe`, double-clic. Installe l'app et l'agent, crée le raccourci « L House » sur le Bureau. (Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires → Exécuter quand même.) Désinstallation : Paramètres → Applications.
+- **Android** : `L House.apk` (autoriser les sources inconnues).
+- **Mac** : double-clic sur `Installer sur le Mac.command` dans le dossier du projet : met à jour, compile et place « L House » dans Applications.
+- **iPhone** : iPhone branché en USB, double-clic sur `Installer sur l'iPhone.command`. La première fois, choisir son Apple ID dans Xcode (`ios/Runner.xcworkspace` → Signing & Capabilities → Team), puis faire confiance au profil sur l'iPhone. Compte gratuit : à refaire tous les 7 jours ; compte Apple Developer (99 €/an) : TestFlight pour toute la famille.
 
-Pour une version figée, créer un tag `v0.1.0` : une *Release* GitHub est publiée avec les trois fichiers.
-
-**iPhone** : il faut un compte Apple Developer (99 €/an) pour l'installer durablement et la distribuer à la famille via TestFlight. En attendant, on peut l'installer depuis le Mac avec Xcode (valable 7 jours avec un compte gratuit).
+Pour une version figée, créer un tag `v1.0.0` : une Release du même nom est publiée.
 
 ## Développer
 

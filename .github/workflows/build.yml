@@ -47,11 +47,11 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build apk --release
-      - run: mv build/app/outputs/flutter-apk/app-release.apk Maison-android.apk
+      - run: mv build/app/outputs/flutter-apk/app-release.apk "L House.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: Maison-android
-          path: Maison-android.apk
+          name: L House Android
+          path: L House.apk
 
   windows:
     needs: tests
@@ -64,7 +64,6 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build windows --release
-      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Maison-windows.zip
       - name: Agent Windows
         working-directory: agent
         run: |
@@ -72,14 +71,19 @@ jobs:
           dart analyze
           dart test
           dart compile exe bin/maison_agent.dart -o ../MaisonAgent.exe
+      # Un seul fichier : l'installateur (application + agent + raccourcis).
+      - name: Installateur
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc installer/lhouse.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: Maison-windows
-          path: Maison-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MaisonAgent
-          path: MaisonAgent.exe
+          name: L House Windows
+          path: dist/L House pour Windows.exe
 
   apple:
     needs: tests
@@ -92,24 +96,39 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build macos --release
-      - run: ditto -c -k --keepParent "build/macos/Build/Products/Release/L House.app" Maison-macos.zip
+      - name: Image disque
+        run: |
+          mkdir -p dmg && cp -R "build/macos/Build/Products/Release/L House.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "L House" -srcfolder dmg -ov -format UDZO "L House.dmg"
       # Vérifie que la version iPhone compile (la signature viendra avec le compte Apple Developer).
       - run: flutter build ios --release --no-codesign
       - uses: actions/upload-artifact@v4
         with:
-          name: Maison-macos
-          path: Maison-macos.zip
+          name: L House Mac
+          path: L House.dmg
 
+  # Page de téléchargement simple : Releases › « Dernière version ».
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, windows, apple]
+    if: github.event_name != 'pull_request'
+    needs: [android, windows]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
+      - name: Publier
+        run: |
+          ls -la dist
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/* --title "L House $GITHUB_REF_NAME" --generate-notes --target "$GITHUB_SHA"
+          else
+            gh release delete derniere-version --cleanup-tag -y || true
+            gh release create derniere-version dist/* --latest --target "$GITHUB_SHA" \
+              --title "L House – dernière version" \
+              --notes "Windows : télécharge « L House pour Windows.exe » et double-clique. Android : « L House.apk ». Mac et iPhone : double-clic sur « Installer sur le Mac.command » ou « Installer sur l'iPhone.command » dans le dossier du projet."
+          fi

@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
@@ -187,6 +191,22 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ],
                 ),
+              if (localAgentCode() case final code?)
+                CupertinoListSection.insetGrouped(
+                  backgroundColor: const Color(0x00000000),
+                  header: const Text('CE PC'),
+                  footer: const Text(
+                    'Saisis ce code sur le Mac ou l\'iPhone (PC fixe › Modifier › Code agent) pour piloter ce PC à distance.',
+                  ),
+                  children: [
+                    CupertinoListTile(
+                      title: const Text('Code agent'),
+                      additionalInfo: Text(code),
+                      trailing: const Icon(CupertinoIcons.doc_on_doc),
+                      onTap: () => Clipboard.setData(ClipboardData(text: code)),
+                    ),
+                  ],
+                ),
               CupertinoListSection.insetGrouped(
                 backgroundColor: const Color(0x00000000),
                 header: const Text('À PROPOS'),
@@ -195,8 +215,8 @@ class SettingsPage extends StatelessWidget {
                 ),
                 children: const [
                   CupertinoListTile(
-                    title: Text('Maison'),
-                    additionalInfo: Text('Étape 1 · 0.1.0'),
+                    title: Text('L House'),
+                    additionalInfo: Text('1.0.0'),
                   ),
                 ],
               ),
@@ -205,5 +225,16 @@ class SettingsPage extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Sur le PC Windows où l'agent est installé : le code qu'il a généré.
+String? localAgentCode() {
+  if (!Platform.isWindows) return null;
+  try {
+    final f = File('${Platform.environment['APPDATA']}\\Maison\\agent.json');
+    return (jsonDecode(f.readAsStringSync()) as Map)['token'] as String?;
+  } catch (_) {
+    return null;
   }
 }
