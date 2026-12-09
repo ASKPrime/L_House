@@ -6,7 +6,6 @@ import 'dart:io';
 import 'models.dart';
 import 'net/agent_client.dart' show kAgentPort;
 
-
 /// Code de l'agent installé sur cet ordinateur (null ailleurs).
 String? localAgentCode() {
   final String path;
@@ -142,8 +141,7 @@ Future<String?> findAgent(String token) async {
     } catch (_) {
       return null;
     }
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 2);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     try {
       final req = await client.getUrl(
         Uri.parse('http://$ip:$kAgentPort/status?token=$token'),

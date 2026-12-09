@@ -292,7 +292,22 @@ class AndroidTvRemote {
 
   Stream<TvState> get states => _states.stream;
   TvState get state => _state;
-  bool get isConnected => _conn != null && !_conn!.closed;
+  DateTime _lastSeen = DateTime.now();
+
+  /// Connexion vivante : la TV envoie un ping toutes les ~5 s. Sans nouvelles
+  /// depuis 20 s (TV éteinte puis rallumée ailleurs), la connexion est morte
+  /// et son état n'est plus fiable.
+  bool get isConnected {
+    final c = _conn;
+    if (c == null || c.closed) return false;
+    if (DateTime.now().difference(_lastSeen).inSeconds > 20) {
+      _conn = null;
+      unawaited(c.close().catchError((_) {}));
+      _set(const TvState());
+      return false;
+    }
+    return true;
+  }
 
   void _set(TvState s) {
     _state = s;
@@ -320,6 +335,7 @@ class AndroidTvRemote {
     }
     final conn = _Framed(socket);
     _conn = conn;
+    _lastSeen = DateTime.now();
     final ready = Completer<void>();
     conn.onClosed = () {
       _set(const TvState());
@@ -349,6 +365,7 @@ class AndroidTvRemote {
   }
 
   void _handle(ProtoMessage m) {
+    _lastSeen = DateTime.now();
     final reply = ProtoWriter();
     if (m.has(1)) {
       final info = m.messageOf(1)?.messageOf(2);

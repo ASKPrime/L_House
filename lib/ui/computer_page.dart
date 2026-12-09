@@ -246,44 +246,44 @@ class _ComputerPageState extends State<ComputerPage> {
               ),
             ),
             if (!online || !isHost)
-            _BottomButton(
-              label: !online
-                  ? 'Allumer'
-                  : isMac
-                  ? 'Se connecter au Mac'
-                  : 'Se connecter au PC',
-              icon: !online
-                  ? CupertinoIcons.power
-                  : CupertinoIcons.rectangle_on_rectangle,
-              onTap: () {
-                haptic();
-                if (!online) {
-                  if (d.mac.isEmpty && isMac) {
-                    showMessage(
-                      context,
-                      '${d.name} est en veille',
-                      'Ouvre l\'écran du Mac ou touche son clavier pour le réveiller.',
-                    );
-                    return;
+              _BottomButton(
+                label: !online
+                    ? 'Allumer'
+                    : isMac
+                    ? 'Se connecter au Mac'
+                    : 'Se connecter au PC',
+                icon: !online
+                    ? CupertinoIcons.power
+                    : CupertinoIcons.rectangle_on_rectangle,
+                onTap: () {
+                  haptic();
+                  if (!online) {
+                    if (d.mac.isEmpty && isMac) {
+                      showMessage(
+                        context,
+                        '${d.name} est en veille',
+                        'Ouvre l\'écran du Mac ou touche son clavier pour le réveiller.',
+                      );
+                      return;
+                    }
+                    if (d.mac.isEmpty) {
+                      showMessage(
+                        context,
+                        'Adresse MAC manquante',
+                        'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
+                      );
+                      return;
+                    }
+                    guard(context, () async {
+                      await s.wake(d);
+                      await Future.delayed(const Duration(seconds: 25));
+                      await s.refresh(d);
+                    });
+                  } else {
+                    _connect(d, null);
                   }
-                  if (d.mac.isEmpty) {
-                    showMessage(
-                      context,
-                      'Adresse MAC manquante',
-                      'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
-                    );
-                    return;
-                  }
-                  guard(context, () async {
-                    await s.wake(d);
-                    await Future.delayed(const Duration(seconds: 25));
-                    await s.refresh(d);
-                  });
-                } else {
-                  _connect(d, null);
-                }
-              },
-            ),
+                },
+              ),
           ],
         ),
       ),
@@ -508,7 +508,7 @@ class _MonitorsHero extends StatelessWidget {
                                     .streamUri(
                                       disp.id,
                                       width: 480,
-                                      fps: 10,
+                                      fps: 20,
                                       quality: 55,
                                     ),
                                 placeholder: const Center(

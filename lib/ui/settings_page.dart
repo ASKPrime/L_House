@@ -211,11 +211,13 @@ class SettingsPage extends StatelessWidget {
                     if (Platform.isMacOS) ...[
                       CupertinoListTile(
                         title: const Text('Autoriser l\'écran'),
+                        additionalInfo: Text(macCanCapture() ? 'Oui' : 'Non'),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => openMacPrivacy('Privacy_ScreenCapture'),
                       ),
                       CupertinoListTile(
                         title: const Text('Autoriser le contrôle'),
+                        additionalInfo: Text(macCanControl() ? 'Oui' : 'Non'),
                         trailing: const CupertinoListTileChevron(),
                         onTap: () => openMacPrivacy('Privacy_Accessibility'),
                       ),

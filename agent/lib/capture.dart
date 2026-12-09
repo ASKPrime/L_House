@@ -2,11 +2,15 @@
 // puis compression JPEG, pour le flux vidéo en direct.
 import 'dart:async';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:image/image.dart' as img;
+
+import 'capture_mac.dart';
+import 'jpeg_win.dart';
 
 typedef _GetDCC = IntPtr Function(IntPtr);
 typedef _GetDC = int Function(int);
@@ -159,10 +163,52 @@ Uint8List encodeFrame(Uint8List bgra, int w, int h, {int quality = 65}) {
   return img.encodeJpg(image, quality: quality, chroma: img.JpegChroma.yuv420);
 }
 
+bool _nativeOk = true;
+
 /// Capture et compresse en une fois (appelé dans un isolate).
 Uint8List captureJpeg(Rect r, int outWidth, int quality) {
+  if (_nativeOk) {
+    try {
+      final jpeg = _captureNative(r, outWidth, quality);
+      if (jpeg != null) return jpeg;
+    } catch (_) {}
+    _nativeOk = false; // GDI+ absent : encodeur Dart (plus lent)
+  }
   final (bgra, w, h) = captureBgra(r, outWidth);
   return encodeFrame(bgra, w, h, quality: quality);
+}
+
+Uint8List? _captureNative(Rect r, int outWidth, int quality) {
+  final ow = outWidth.clamp(64, r.width);
+  final oh = (r.height * ow / r.width).round();
+  final screen = _getDC(0);
+  final mem = _createDC(screen);
+  final bmp = _createBmp(screen, ow, oh);
+  final old = _select(mem, bmp);
+  try {
+    // Réduction rapide ; HALFTONE (plus joli) seulement si on réduit peu.
+    _setStretch(mem, ow * 2 < r.width ? 3 : 4);
+    _stretchBlt(
+      mem,
+      0,
+      0,
+      ow,
+      oh,
+      screen,
+      r.x,
+      r.y,
+      r.width,
+      r.height,
+      0x00CC0020,
+    );
+    _select(mem, old);
+    return jpegFromHbitmap(bmp, quality);
+  } finally {
+    _select(mem, old);
+    _deleteObject(bmp);
+    _deleteDC(mem);
+    _releaseDC(0, screen);
+  }
 }
 
 /// Isolate de capture réutilisé pour toutes les images d'un flux
@@ -184,6 +230,16 @@ class CaptureWorker {
 
   Future<Uint8List> capture(Rect r, int width, int quality) async {
     _send.send([r.x, r.y, r.width, r.height, width, quality]);
+    return _reply();
+  }
+
+  /// Mac : capture native de l'écran [displayId].
+  Future<Uint8List> captureMac(int displayId, int width, int quality) async {
+    _send.send(['mac', displayId, width, quality]);
+    return _reply();
+  }
+
+  Future<Uint8List> _reply() async {
     await _replies.moveNext();
     final v = _replies.current;
     if (v is String) throw Exception(v);
@@ -196,11 +252,24 @@ class CaptureWorker {
   }
 
   static void _main(SendPort out) {
-    enableDpiAwareness();
+    if (!Platform.isMacOS) enableDpiAwareness();
     final inbox = ReceivePort();
     out.send(inbox.sendPort);
     inbox.listen((m) {
       final a = m as List;
+      if (a.first == 'mac') {
+        try {
+          final jpeg = macCaptureNative(a[1] as int, a[2] as int, a[3] as int);
+          out.send(
+            jpeg == null
+                ? 'Capture refusée : autorise « Enregistrement de l\'écran » pour L House.'
+                : TransferableTypedData.fromList([jpeg]),
+          );
+        } catch (e) {
+          out.send('$e');
+        }
+        return;
+      }
       try {
         final jpeg = captureJpeg(
           Rect(a[0] as int, a[1] as int, a[2] as int, a[3] as int),

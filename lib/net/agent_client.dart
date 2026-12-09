@@ -41,8 +41,10 @@ class PcDisplay {
 
   /// Une télévision branchée au PC (nom ou grande diagonale).
   bool get looksLikeTv =>
-      RegExp(r'\btv\b|tcl|bravia|hisense', caseSensitive: false)
-          .hasMatch(name) ||
+      RegExp(
+        r'\btv\b|tcl|bravia|hisense',
+        caseSensitive: false,
+      ).hasMatch(name) ||
       (inches ?? 0) >= 40;
 
   bool get portrait => (height ?? 0) > (width ?? 1);
@@ -126,8 +128,31 @@ class AgentClient {
   static final HttpClient _input = HttpClient()
     ..connectionTimeout = const Duration(seconds: 2);
 
-  /// Souris/clavier : envoi rapide, sans attendre la réponse en détail.
+  static final _sockets = <String, WebSocket>{};
+  static final _opening = <String, Future<WebSocket?>>{};
+
+  Future<WebSocket?> _socket() {
+    final key = '$host|$token';
+    final ws = _sockets[key];
+    if (ws != null && ws.closeCode == null) return Future.value(ws);
+    return _opening[key] ??=
+        WebSocket.connect('ws://$host:$kAgentPort/input/ws?token=$token')
+            .timeout(const Duration(seconds: 3))
+            .then<WebSocket?>((ws) {
+              ws.pingInterval = const Duration(seconds: 10);
+              return _sockets[key] = ws;
+            })
+            .catchError((Object _) => null)
+            .whenComplete(() => _opening.remove(key));
+  }
+
+  /// Souris/clavier : par WebSocket (ordre garanti, réactif), sinon HTTP.
   Future<void> input(Map<String, dynamic> event) async {
+    final ws = await _socket();
+    if (ws != null) {
+      ws.add(jsonEncode(event));
+      return;
+    }
     try {
       final req = await _input.postUrl(
         Uri.parse('http://$host:$kAgentPort/input'),

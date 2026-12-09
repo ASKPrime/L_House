@@ -577,7 +577,13 @@ void arrangeDesk(String mainId, String leftId) {
       bd.setInt32(80, y, Endian.little);
       bd.setUint32(72, 0x20, Endian.little); // DM_POSITION
       // CDS_UPDATEREGISTRY | CDS_NORESET (| CDS_SET_PRIMARY)
-      _u.change(name, b, nullptr, 0x1 | 0x10000000 | (primary ? 0x10 : 0), nullptr);
+      _u.change(
+        name,
+        b,
+        nullptr,
+        0x1 | 0x10000000 | (primary ? 0x10 : 0),
+        nullptr,
+      );
     });
   }
 

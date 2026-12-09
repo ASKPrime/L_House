@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../net/agent_client.dart';
 import '../store.dart';
+import 'common.dart';
 import 'live_screen.dart';
 
 /// Bureau à distance : image en direct d'un écran du PC, souris et clavier.
@@ -34,6 +35,7 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
   // Alt (Windows) / Option (Mac) seul : prendre ou rendre la main.
   bool control = true;
   bool _altAlone = false;
+  double _panAcc = 0;
 
   // Un caractère toujours présent : son effacement = touche Retour arrière.
   static const _sentinel = '​';
@@ -46,6 +48,15 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     super.initState();
     displayId = widget.displayId;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // Mac : sans « Accessibilité », la souris et le clavier sont ignorés.
+    s.agent(pc).status().then((st) {
+      if (!mounted || st['canControl'] != false) return;
+      showMessage(
+        context,
+        'Contrôle non autorisé sur le Mac',
+        'Sur le Mac : L House › Réglages › Ce Mac › Autoriser le contrôle, puis active L House. À refaire après chaque mise à jour.',
+      );
+    }).catchError((_) {});
   }
 
   @override
@@ -163,7 +174,7 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     final aspect = disp?.width != null ? disp!.width! / disp.height! : 16 / 9;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final width = (MediaQuery.sizeOf(context).longestSide * dpr)
-        .clamp(640, 1600)
+        .clamp(640, 1280)
         .round();
 
     final isDesktop =
@@ -256,6 +267,16 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
                           'y': p.dy,
                         });
                       },
+                      // Trackpad du Mac : défilement à deux doigts.
+                      onPointerPanZoomStart: (_) => _panAcc = 0,
+                      onPointerPanZoomUpdate: (e) {
+                        _panAcc += e.panDelta.dy;
+                        final notches = _panAcc / 40;
+                        if (notches.abs() >= 0.25) {
+                          _send({'type': 'scroll', 'delta': notches});
+                          _panAcc = 0;
+                        }
+                      },
                       onPointerSignal: (e) {
                         if (e is PointerScrollEvent) {
                           _send({
@@ -272,8 +293,8 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
                                   .streamUri(
                                     disp.id,
                                     width: width,
-                                    fps: 15,
-                                    quality: 60,
+                                    fps: 30,
+                                    quality: 55,
                                   ),
                         fit: BoxFit.contain,
                         placeholder: const Center(

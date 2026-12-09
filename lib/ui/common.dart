@@ -65,7 +65,9 @@ String statusText(HomeStore s, Device d) {
       return d.paired ? 'Disponible' : 'À associer';
     case DeviceKind.computer:
       if (st != OnlineStatus.online) {
-        return s.pcSleeping.contains(d.id) ? 'En veille' : 'Éteint ou en veille';
+        return s.pcSleeping.contains(d.id)
+            ? 'En veille'
+            : 'Éteint ou en veille';
       }
       return s.pcLocked[d.id] == true ? 'Verrouillé' : 'Allumé';
   }

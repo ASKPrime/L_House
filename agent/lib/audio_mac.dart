@@ -129,8 +129,13 @@ void macSetOutput(String id) {
 
 String? _blueutil() {
   // Fourni dans L House.app (Contents/Resources), sinon Homebrew.
-  final bundled = '${File(Platform.resolvedExecutable).parent.parent.path}/Resources/blueutil';
-  for (final p in [bundled, '/opt/homebrew/bin/blueutil', '/usr/local/bin/blueutil']) {
+  final bundled =
+      '${File(Platform.resolvedExecutable).parent.parent.path}/Resources/blueutil';
+  for (final p in [
+    bundled,
+    '/opt/homebrew/bin/blueutil',
+    '/usr/local/bin/blueutil',
+  ]) {
     if (File(p).existsSync()) return p;
   }
   return null;

@@ -204,6 +204,13 @@ class HomeStore extends ChangeNotifier {
       case DeviceKind.tv:
         final ok = await isReachable(d.ip, [kRemotePort]);
         status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
+        // Même état sur tous les appareils : on demande à la TV elle-même
+        // (une vieille connexion pouvait garder « en veille »).
+        final r = _remotes[d.id];
+        if (!ok && r != null && !r.isConnected) tvs.remove(d.id);
+        if (ok && d.paired && (r == null || !r.isConnected)) {
+          unawaited(connectTv(d).then((_) {}, onError: (_) {}));
+        }
       case DeviceKind.computer:
         // Ports courants Windows (SMB, RPC, RDP) et Mac (SSH, partage d'écran).
         final ok = await isReachable(d.ip, [

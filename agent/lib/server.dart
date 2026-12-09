@@ -7,10 +7,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'audio_mac.dart';
 import 'audio_win.dart';
 import 'capture.dart';
+import 'capture_mac.dart';
 import 'displays.dart';
 import 'input.dart' as input;
 import 'mac.dart';
@@ -84,6 +86,8 @@ Future<void> handle(HttpRequest req, String token) async {
           'version': version,
           'locked': isMac ? macLocked() : input.winLocked(),
           'screenOff': isMac && macScreenAsleep(),
+          if (isMac) 'canControl': macCanControl(),
+          if (isMac) 'canCapture': macCanCapture(),
         });
       case ('GET', ['displays']):
         send(
@@ -135,6 +139,16 @@ Future<void> handle(HttpRequest req, String token) async {
         final on = path.last == 'connect';
         await (isMac ? macBluetooth(address, on) : winBluetooth(address, on));
         send({'ok': true});
+      case ('GET', ['input', 'ws']):
+        // Souris/clavier en continu : une seule connexion, événements dans
+        // l'ordre et sans latence de requête.
+        final ws = await WebSocketTransformer.upgrade(req);
+        ws.listen((m) {
+          try {
+            handleInput(jsonDecode(m as String) as Map<String, dynamic>);
+          } catch (_) {}
+        });
+        return;
       case ('POST', ['input']):
         handleInput(json);
         send({'ok': true});
@@ -176,7 +190,8 @@ Future<void> install() async {
   // Tâche sans déclencheur : c'est l'app L House qui lance l'agent à son
   // ouverture (sans fenêtre noire), et l'agent s'arrête quand elle se ferme.
   final xml = File('${Directory.systemTemp.path}\\lhouse-agent-task.xml');
-  final def = """<?xml version="1.0" encoding="UTF-16"?>
+  final def =
+      """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Principals>
     <Principal id="Author">
@@ -247,9 +262,7 @@ Future<void> install() async {
     'profile=any',
   ]);
   stdout.writeln(
-    fw.exitCode == 0
-        ? 'Pare-feu ouvert.'
-        : 'Échec pare-feu : ${fw.stdout}',
+    fw.exitCode == 0 ? 'Pare-feu ouvert.' : 'Échec pare-feu : ${fw.stdout}',
   );
   stdout.writeln('Code à saisir dans l\'application : ${await loadToken()}');
 }
@@ -298,8 +311,7 @@ Future<void> stream(HttpRequest req, String id) async {
   final res = req.response;
   final q = req.uri.queryParameters;
   final width = int.tryParse(q['w'] ?? '') ?? 480;
-  // Mac : chaque image passe par « screencapture », on reste sobre.
-  final fps = (int.tryParse(q['fps'] ?? '') ?? 8).clamp(1, isMac ? 4 : 20);
+  final fps = (int.tryParse(q['fps'] ?? '') ?? 20).clamp(1, 30);
   final quality = (int.tryParse(q['q'] ?? '') ?? 65).clamp(20, 90);
   res.bufferOutput = false;
   res.headers.contentType = ContentType.parse(
@@ -308,7 +320,8 @@ Future<void> stream(HttpRequest req, String id) async {
   res.headers.set('cache-control', 'no-cache');
   var open = true;
   unawaited(res.done.then((_) => open = false, onError: (_) => open = false));
-  final worker = isMac ? null : await CaptureWorker.start();
+  final worker = await CaptureWorker.start();
+  var macNative = true;
   while (open) {
     final started = DateTime.now();
     final rect = displayRect(id);
@@ -317,9 +330,24 @@ Future<void> stream(HttpRequest req, String id) async {
       continue;
     }
     try {
-      final jpeg = isMac
-          ? await macCaptureJpeg(id, width, quality)
-          : await worker!.capture(rect, width, quality);
+      Uint8List jpeg;
+      if (isMac) {
+        // Capture native ; à défaut, l'ancienne méthode (lente) à 4 i/s.
+        jpeg = macNative
+            ? await worker.captureMac(int.parse(id), width, quality).catchError(
+                (Object e) {
+                  if ('$e'.contains('Enregistrement')) throw e;
+                  macNative = false;
+                  return macCaptureJpeg(id, width, quality);
+                },
+              )
+            : await macCaptureJpeg(id, width, quality);
+        if (!macNative) {
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+      } else {
+        jpeg = await worker.capture(rect, width, quality);
+      }
       res.add(
         ascii.encode(
           '--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n',
@@ -335,7 +363,7 @@ Future<void> stream(HttpRequest req, String id) async {
         1000 ~/ fps - DateTime.now().difference(started).inMilliseconds;
     if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
   }
-  worker?.close();
+  worker.close();
   try {
     await res.close();
   } catch (_) {}
