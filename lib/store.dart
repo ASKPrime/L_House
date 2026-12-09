@@ -495,6 +495,15 @@ class HomeStore extends ChangeNotifier {
   /// Allume une TV en veille : réveil réseau (Wake-on-LAN/Wi-Fi) si l'adresse
   /// MAC est connue, puis connexion et touche Marche si l'écran est éteint.
   Future<bool> powerOnTv(Device d) async {
+    // Une TV éteinte coupe son Wi-Fi sans fermer la connexion : on repart
+    // d'une connexion neuve au lieu d'écrire dans le vide.
+    final old = _remotes[d.id];
+    if (old != null && (!old.isConnected || tvState(d).isOn != true)) {
+      _remotes.remove(d.id);
+      try {
+        await old.disconnect().timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     final deadline = DateTime.now().add(const Duration(seconds: 25));
     var tries = 0;
     while (DateTime.now().isBefore(deadline)) {
@@ -523,7 +532,8 @@ class HomeStore extends ChangeNotifier {
   Future<void> tvKey(Device d, int key) async {
     final r = _remotes[d.id];
     // TV en veille : la touche Marche la réveille (Wake-on-LAN + réessais).
-    if (key == TvKey.power && (r == null || !r.isConnected)) {
+    if (key == TvKey.power &&
+        (r == null || !r.isConnected || tvState(d).isOn != true)) {
       if (!await powerOnTv(d)) throw TvException('Appairage nécessaire');
       return;
     }
