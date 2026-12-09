@@ -32,5 +32,7 @@
 	<string>L House met le Mac en veille quand tu le demandes depuis un autre appareil.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>L House connecte tes AirPods ou ta manette au Mac.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>L House pilote la TV, les lumières et les ordinateurs de la maison.</string>
 </dict>
 </plist>

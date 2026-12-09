@@ -304,8 +304,18 @@ class HomeStore extends ChangeNotifier {
     return true;
   }
 
-  Future<void> wake(Device d) =>
-      wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);
+  Future<void> wake(Device d) async {
+    // Les ordinateurs allumés relaient aussi le réveil (le PC filaire
+    // réveille la TV là où le Wi-Fi du Mac n'y arrive pas).
+    if (d.kind == DeviceKind.tv) {
+      for (final pc in devices.where(
+        (c) => hasAgent(c) && status[c.id] == OnlineStatus.online,
+      )) {
+        unawaited(agent(pc).wol(d.mac, d.ip).catchError((_) {}));
+      }
+    }
+    await wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);
+  }
 
   bool hasAgent(Device d) =>
       d.kind == DeviceKind.computer &&
@@ -719,7 +729,7 @@ class HomeStore extends ChangeNotifier {
         await old.disconnect().timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
-    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    final deadline = DateTime.now().add(const Duration(seconds: 40));
     var tries = 0;
     while (DateTime.now().isBefore(deadline)) {
       if (d.mac.isNotEmpty && tries % 3 == 0) {
@@ -740,7 +750,7 @@ class HomeStore extends ChangeNotifier {
     throw TvException(
       d.mac.isEmpty
           ? 'TV injoignable. Ajoute son adresse MAC pour l\'allumer depuis la veille.'
-          : 'La TV ne répond pas. Active la veille réseau dans ses paramètres.',
+          : 'La TV ne répond pas. Sur la TV : Paramètres › Système › Alimentation et énergie, active la mise en marche par le réseau (Wake on LAN / Wi-Fi).',
     );
   }
 

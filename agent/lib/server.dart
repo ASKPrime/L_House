@@ -149,6 +149,10 @@ Future<void> handle(HttpRequest req, String token) async {
           } catch (_) {}
         });
         return;
+      case ('POST', ['wol']):
+        // Relais : réveille un appareil (la TV) depuis cet ordinateur.
+        await sendWol(json['mac'] as String, json['ip'] as String?);
+        send({'ok': true});
       case ('POST', ['input']):
         handleInput(json);
         send({'ok': true});
@@ -525,4 +529,35 @@ Future<HttpServer> startAgent() async {
     });
   });
   return server;
+}
+
+/// Paquet magique Wake-on-LAN (broadcast + adresse du sous-réseau).
+Future<void> sendWol(String mac, String? ip) async {
+  final hex = mac.replaceAll(RegExp(r'[^0-9A-Fa-f]'), '');
+  if (hex.length != 12) throw ArgumentError('Adresse MAC invalide');
+  final m = [
+    for (var i = 0; i < 12; i += 2)
+      int.parse(hex.substring(i, i + 2), radix: 16),
+  ];
+  final packet = [...List.filled(6, 0xff), for (var i = 0; i < 16; i++) ...m];
+  final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0)
+    ..broadcastEnabled = true;
+  final targets = {'255.255.255.255'};
+  if (ip != null && RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(ip)) {
+    final p = ip.split('.');
+    targets
+      ..add('${p[0]}.${p[1]}.${p[2]}.255')
+      ..add(ip);
+  }
+  for (var r = 0; r < 3; r++) {
+    for (final t in targets) {
+      for (final port in [9, 7]) {
+        try {
+          s.send(packet, InternetAddress(t), port);
+        } catch (_) {}
+      }
+    }
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
+  s.close();
 }

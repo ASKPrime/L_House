@@ -26,20 +26,49 @@ Future<void> wakeOnLan(String mac, {String? ip}) async {
   final bytes = parseMac(mac);
   if (bytes == null) throw ArgumentError('Adresse MAC invalide');
   final packet = magicPacket(bytes);
-  final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-  s.broadcastEnabled = true;
   final targets = <String>{'255.255.255.255'};
-  if (ip != null && RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(ip)) {
+  final isIp = ip != null && RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(ip);
+  if (isIp) {
     final p = ip.split('.');
     targets.add('${p[0]}.${p[1]}.${p[2]}.255');
   }
+  // Un envoi par carte réseau (Wi-Fi, Ethernet) : macOS n'envoie sinon le
+  // broadcast que sur une seule interface.
+  final sockets = <RawDatagramSocket>[];
+  try {
+    final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
+    for (final i in ifaces) {
+      for (final a in i.addresses) {
+        if (a.isLoopback) continue;
+        try {
+          final s = await RawDatagramSocket.bind(a, 0)
+            ..broadcastEnabled = true;
+          sockets.add(s);
+          final p = a.address.split('.');
+          targets.add('${p[0]}.${p[1]}.${p[2]}.255');
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  if (sockets.isEmpty) {
+    sockets.add(
+      await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0)
+        ..broadcastEnabled = true,
+    );
+  }
   for (var round = 0; round < 3; round++) {
-    for (final t in targets) {
-      for (final port in [9, 7]) {
-        s.send(packet, InternetAddress(t), port);
+    for (final s in sockets) {
+      for (final t in [...targets, if (isIp) ip]) {
+        for (final port in [9, 7]) {
+          try {
+            s.send(packet, InternetAddress(t), port);
+          } catch (_) {}
+        }
       }
     }
     await Future.delayed(const Duration(milliseconds: 100));
   }
-  s.close();
+  for (final s in sockets) {
+    s.close();
+  }
 }

@@ -182,6 +182,10 @@ class AgentClient {
     const Duration(seconds: 30),
   );
 
+  /// Fait envoyer le réveil réseau par cet ordinateur (relais).
+  Future<void> wol(String mac, String ip) =>
+      _call('POST', '/wol', {'mac': mac, 'ip': ip}, const Duration(seconds: 4));
+
   /// État de la session : {'locked': bool, 'screenOff': bool, …}.
   Future<Map<String, dynamic>> status() async =>
       (await _call('GET', '/status')) as Map<String, dynamic>;

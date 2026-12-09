@@ -49,14 +49,18 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     displayId = widget.displayId;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // Mac : sans « Accessibilité », la souris et le clavier sont ignorés.
-    s.agent(pc).status().then((st) {
-      if (!mounted || st['canControl'] != false) return;
-      showMessage(
-        context,
-        'Contrôle non autorisé sur le Mac',
-        'Sur le Mac : L House › Réglages › Ce Mac › Autoriser le contrôle, puis active L House. À refaire après chaque mise à jour.',
-      );
-    }).catchError((_) {});
+    s
+        .agent(pc)
+        .status()
+        .then((st) {
+          if (!mounted || st['canControl'] != false) return;
+          showMessage(
+            context,
+            'Contrôle non autorisé sur le Mac',
+            'Sur le Mac : L House › Réglages › Ce Mac › Autoriser le contrôle, puis active L House. À refaire après chaque mise à jour.',
+          );
+        })
+        .catchError((_) {});
   }
 
   @override
