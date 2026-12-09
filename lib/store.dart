@@ -1,0 +1,272 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'models.dart';
+import 'net/android_tv.dart';
+import 'net/certificate.dart';
+import 'net/govee.dart';
+import 'net/reachability.dart';
+import 'net/wol.dart';
+
+/// État central de l'application : pièces, appareils et leur état en direct.
+class HomeStore extends ChangeNotifier {
+  List<Room> rooms = [];
+  List<Device> devices = [];
+  final Map<String, OnlineStatus> status = {};
+  final Map<String, GoveeState> lights = {};
+  final Map<String, TvState> tvs = {};
+  final Map<String, AndroidTvRemote> _remotes = {};
+  ClientIdentity? _identity;
+  Timer? _timer;
+  bool loaded = false;
+
+  static const _kHome = 'home.v1';
+  static const _kIdentity = 'atv.identity.v1';
+
+  Future<void> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kHome);
+    if (raw != null) {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      rooms = (j['rooms'] as List).map((e) => Room.fromJson(e)).toList();
+      devices = (j['devices'] as List).map((e) => Device.fromJson(e)).toList();
+    } else {
+      final d = defaultHome();
+      rooms = d.$1;
+      devices = d.$2;
+    }
+    final id = prefs.getString(_kIdentity);
+    if (id != null) {
+      try {
+        _identity = ClientIdentity.fromJson(jsonDecode(id));
+      } catch (_) {}
+    }
+    loaded = true;
+    notifyListeners();
+    refreshAll();
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => refreshAll());
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _kHome,
+      jsonEncode({
+        'rooms': rooms.map((r) => r.toJson()).toList(),
+        'devices': devices.map((d) => d.toJson()).toList(),
+      }),
+    );
+    notifyListeners();
+  }
+
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    for (final r in _remotes.values) {
+      r.disconnect();
+    }
+    super.dispose();
+  }
+
+  // ---------- Pièces et appareils ----------
+
+  Room? room(String id) => rooms.where((r) => r.id == id).firstOrNull;
+  Device? device(String id) => devices.where((d) => d.id == id).firstOrNull;
+  List<Device> inRoom(String roomId) =>
+      devices.where((d) => d.roomId == roomId).toList();
+  List<Device> ofKind(DeviceKind k) =>
+      devices.where((d) => d.kind == k).toList();
+  int get onlineCount =>
+      devices.where((d) => status[d.id] == OnlineStatus.online).length;
+
+  String _newId(String prefix) =>
+      '$prefix-${DateTime.now().microsecondsSinceEpoch}';
+
+  Future<Device> addDevice(
+    DeviceKind kind, {
+    String name = '',
+    String ip = '',
+    String? roomId,
+    String model = '',
+  }) async {
+    final d = Device(
+      id: _newId(kind.name),
+      name: name.isEmpty ? kind.label : name,
+      kind: kind,
+      roomId: roomId ?? rooms.first.id,
+      ip: ip,
+      model: model,
+    );
+    devices.add(d);
+    await save();
+    refresh(d);
+    return d;
+  }
+
+  Future<void> removeDevice(Device d) async {
+    devices.remove(d);
+    await _remotes.remove(d.id)?.disconnect();
+    await save();
+  }
+
+  Future<Room> addRoom(String name, String icon) async {
+    final r = Room(id: _newId('piece'), name: name, icon: icon);
+    rooms.add(r);
+    await save();
+    return r;
+  }
+
+  Future<void> removeRoom(Room r) async {
+    if (rooms.length <= 1) return;
+    rooms.remove(r);
+    for (final d in devices.where((d) => d.roomId == r.id)) {
+      d.roomId = rooms.first.id;
+    }
+    await save();
+  }
+
+  // ---------- État en direct ----------
+
+  Future<void> refreshAll() => Future.wait(devices.map(refresh));
+
+  Future<void> refresh(Device d) async {
+    if (d.ip.isEmpty) {
+      status[d.id] = OnlineStatus.unknown;
+      notifyListeners();
+      return;
+    }
+    switch (d.kind) {
+      case DeviceKind.light:
+        final s = await GoveeLan.instance.status(d.ip).catchError((_) => null);
+        if (s != null) lights[d.id] = s;
+        status[d.id] = s != null ? OnlineStatus.online : OnlineStatus.offline;
+      case DeviceKind.tv:
+        final ok = await isReachable(d.ip, [kRemotePort]);
+        status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
+      case DeviceKind.computer:
+        // Ports courants Windows (SMB, RPC, RDP) et Mac (SSH, partage d'écran).
+        final ok = await isReachable(d.ip, [445, 135, 3389, 22, 5900, 548]);
+        status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
+    }
+    notifyListeners();
+  }
+
+  // ---------- Lumières ----------
+
+  GoveeState lightState(Device d) =>
+      lights[d.id] ?? const GoveeState(on: false, brightness: 100);
+
+  Future<void> setLight(
+    Device d, {
+    bool? on,
+    int? brightness,
+    (int, int, int)? rgb,
+    int? kelvin,
+  }) async {
+    final cur = lightState(d);
+    final g = GoveeLan.instance;
+    if (on != null) await g.power(d.ip, on);
+    if (brightness != null) await g.brightness(d.ip, brightness);
+    if (rgb != null) await g.color(d.ip, rgb.$1, rgb.$2, rgb.$3);
+    if (kelvin != null) await g.whiteTemperature(d.ip, kelvin);
+    lights[d.id] = GoveeState(
+      on:
+          on ??
+          (brightness != null || rgb != null || kelvin != null ? true : cur.on),
+      brightness: brightness ?? cur.brightness,
+      r: rgb?.$1 ?? cur.r,
+      g: rgb?.$2 ?? cur.g,
+      b: rgb?.$3 ?? cur.b,
+      kelvin: kelvin ?? (rgb != null ? 0 : cur.kelvin),
+    );
+    notifyListeners();
+  }
+
+  // ---------- Ordinateurs ----------
+
+  Future<void> wake(Device d) =>
+      wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);
+
+  // ---------- Télévisions ----------
+
+  Future<ClientIdentity> identity() async {
+    if (_identity != null) return _identity!;
+    final id = await compute(_generateIdentity, null);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kIdentity, jsonEncode(id.toJson()));
+    _identity = id;
+    return id;
+  }
+
+  TvState tvState(Device d) => tvs[d.id] ?? const TvState();
+
+  Future<AndroidTvPairing> startPairing(Device d) async {
+    final p = AndroidTvPairing(d.ip, await identity());
+    await p.start();
+    return p;
+  }
+
+  Future<void> markPaired(Device d) async {
+    d.paired = true;
+    await save();
+  }
+
+  /// Connecte la télécommande. Renvoie false si la TV demande un appairage.
+  Future<bool> connectTv(Device d) async {
+    var r = _remotes[d.id];
+    if (r != null && r.host != d.ip) {
+      await r.disconnect();
+      r = null;
+    }
+    if (r == null) {
+      r = AndroidTvRemote(d.ip, await identity());
+      _remotes[d.id] = r;
+      r.states.listen((s) {
+        tvs[d.id] = s;
+        notifyListeners();
+      });
+    }
+    try {
+      await r.connect();
+      return true;
+    } on TvException catch (e) {
+      if (e.message == 'pairing') {
+        d.paired = false;
+        await save();
+        return false;
+      }
+      rethrow;
+    }
+  }
+
+  AndroidTvRemote? remote(Device d) => _remotes[d.id];
+
+  Future<void> tvKey(Device d, int key) async {
+    final r = _remotes[d.id];
+    if (r == null || !r.isConnected) {
+      if (!await connectTv(d)) throw TvException('Appairage nécessaire');
+    }
+    _remotes[d.id]!.sendKey(key);
+  }
+
+  Future<void> tvApp(Device d, String link) async {
+    final r = _remotes[d.id];
+    if (r == null || !r.isConnected) {
+      if (!await connectTv(d)) throw TvException('Appairage nécessaire');
+    }
+    _remotes[d.id]!.launchApp(link);
+  }
+}
+
+ClientIdentity _generateIdentity(Object? _) => ClientIdentity.generate();

@@ -1,0 +1,184 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'add_device.dart';
+import 'common.dart';
+import 'device_edit_page.dart';
+
+Future<void> addRoomDialog(BuildContext context, {Room? editing}) async {
+  final ctrl = TextEditingController(text: editing?.name ?? '');
+  var icon = editing?.icon ?? 'bed';
+  final s = context.read<HomeStore>();
+  final ok = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => CupertinoAlertDialog(
+        title: Text(editing == null ? 'Nouvelle pièce' : 'Modifier la pièce'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            children: [
+              CupertinoTextField(
+                controller: ctrl,
+                autofocus: true,
+                placeholder: 'Nom (ex. Cuisine)',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final e in roomIcons.entries)
+                    GestureDetector(
+                      onTap: () => set(() => icon = e.key),
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: icon == e.key
+                              ? CupertinoColors.activeBlue
+                              : CupertinoColors.systemGrey5.resolveFrom(ctx),
+                        ),
+                        child: Icon(
+                          e.value,
+                          size: 18,
+                          color: icon == e.key
+                              ? CupertinoColors.white
+                              : CupertinoColors.label.resolveFrom(ctx),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || ctrl.text.trim().isEmpty) return;
+  if (editing != null) {
+    editing
+      ..name = ctrl.text.trim()
+      ..icon = icon;
+    await s.save();
+  } else {
+    await s.addRoom(ctrl.text.trim(), icon);
+  }
+}
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    return LargeTitlePage(
+      title: 'Réglages',
+      previousTitle: 'Maison',
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            children: [
+              CupertinoListSection.insetGrouped(
+                header: const Text('PIÈCES'),
+                children: [
+                  for (final r in s.rooms)
+                    CupertinoListTile(
+                      leading: Icon(
+                        roomIcon(r),
+                        color: CupertinoColors.systemOrange,
+                      ),
+                      title: Text(r.name),
+                      additionalInfo: Text('${s.inRoom(r.id).length}'),
+                      trailing: s.rooms.length > 1
+                          ? CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              onPressed: () => s.removeRoom(r),
+                              child: const Icon(
+                                CupertinoIcons.minus_circle_fill,
+                                color: CupertinoColors.systemRed,
+                                size: 22,
+                              ),
+                            )
+                          : null,
+                      onTap: () => addRoomDialog(context, editing: r),
+                    ),
+                  CupertinoListTile(
+                    leading: const Icon(
+                      CupertinoIcons.add_circled_solid,
+                      color: CupertinoColors.activeGreen,
+                    ),
+                    title: const Text('Ajouter une pièce'),
+                    onTap: () => addRoomDialog(context),
+                  ),
+                ],
+              ),
+              for (final k in DeviceKind.values)
+                CupertinoListSection.insetGrouped(
+                  header: Text(switch (k) {
+                    DeviceKind.tv => 'TÉLÉVISIONS',
+                    DeviceKind.light => 'ÉCLAIRAGE',
+                    DeviceKind.computer => 'ORDINATEURS',
+                  }),
+                  children: [
+                    for (final d in s.ofKind(k))
+                      CupertinoListTile(
+                        leading: IconBadge(kindIcon(k), kindColor(k)),
+                        title: Text(d.name),
+                        subtitle: Text(
+                          [
+                            s.room(d.roomId)?.name ?? '',
+                            if (d.ip.isNotEmpty) d.ip,
+                          ].join(' · '),
+                        ),
+                        trailing: const CupertinoListTileChevron(),
+                        onTap: () => openEditor(context, d),
+                      ),
+                    CupertinoListTile(
+                      leading: const Icon(
+                        CupertinoIcons.add_circled_solid,
+                        color: CupertinoColors.activeGreen,
+                      ),
+                      title: Text(
+                        k == DeviceKind.computer
+                            ? 'Ajouter un ordinateur'
+                            : 'Rechercher et ajouter',
+                      ),
+                      onTap: () => showAddDevice(context, k),
+                    ),
+                  ],
+                ),
+              CupertinoListSection.insetGrouped(
+                header: const Text('À PROPOS'),
+                footer: const Text(
+                  'Tout fonctionne en local, sur le Wi-Fi de la maison. Aucun compte ni serveur externe.',
+                ),
+                children: const [
+                  CupertinoListTile(
+                    title: Text('Maison'),
+                    additionalInfo: Text('Étape 1 · 0.1.0'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
