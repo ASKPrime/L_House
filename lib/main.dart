@@ -8,6 +8,7 @@ import 'ui/computer_page.dart';
 import 'ui/home_page.dart';
 import 'ui/light_page.dart';
 import 'ui/profile_page.dart';
+import 'ui/splash.dart';
 import 'ui/tv_remote_page.dart';
 
 void main() {
@@ -45,17 +46,31 @@ class MaisonApp extends StatelessWidget {
   }
 }
 
-class Root extends StatelessWidget {
+class Root extends StatefulWidget {
   const Root({super.key});
+
+  @override
+  State<Root> createState() => _RootState();
+}
+
+class _RootState extends State<Root> {
+  bool splash = true;
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
-    if (!s.loaded) {
-      return const CupertinoPageScaffold(
-        child: Center(child: CupertinoActivityIndicator()),
-      );
-    }
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      child: splash || !s.loaded
+          ? SplashAnimation(
+              key: const ValueKey('splash'),
+              onDone: () => setState(() => splash = false),
+            )
+          : _content(s),
+    );
+  }
+
+  Widget _content(HomeStore s) {
     if (s.profile == null) return const ProfilePickerPage();
     // Une clé par compte : changer de compte reconstruit la barre du bas.
     return RootTabs(

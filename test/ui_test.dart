@@ -21,12 +21,15 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Choix du compte
+      // Animation de lancement puis choix du compte
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Qui es-tu ?'), findsOneWidget);
       for (final n in ['Alexis', 'Melanie', 'Solenne', 'Maman', 'Vivien']) {
         expect(find.text(n), findsOneWidget);
       }
       await tester.tap(find.text('Alexis'));
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
 
       // Barre du bas d'Alexis : PC fixe, MacBook, TV (plus d'onglet Maison)
@@ -43,11 +46,13 @@ void main() {
       // Changement de compte : Maman n'a que la TV du salon (pas de barre)
       await store.selectProfile('maman');
       await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('MacBook'), findsNothing);
       expect(find.text('TV du salon'), findsOneWidget);
 
       // « Voir tous » depuis la page des comptes
       await store.selectProfile(null);
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Voir tous les appareils'), findsOneWidget);
       await tester.tap(find.text('Voir tous les appareils'));

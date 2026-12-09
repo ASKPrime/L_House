@@ -166,7 +166,10 @@ class _TvRemotePageState extends State<TvRemotePage> {
           trailing: CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => openEditor(context, d),
-            child: const Icon(CupertinoIcons.ellipsis_circle, color: Color(0xFF8E8E93)),
+            child: const Icon(
+              CupertinoIcons.ellipsis_circle,
+              color: Color(0xFF8E8E93),
+            ),
           ),
         ),
         child: Stack(
