@@ -424,64 +424,88 @@ class HomeStore extends ChangeNotifier {
 
   /// « desk » : tous les écrans du PC allumés, PC retiré de la TV.
   /// « gaming » : seul le grand écran reste allumé, la TV s'allume sur la console.
+  /// Mode bureau : 24" vertical à gauche, 27" au milieu, TV débranchée.
+  /// Mode jeu : 27" seul, TV allumée sur HDMI 1 qui duplique le 27".
   Future<void> applyPcMode(Device pc, String mode) async {
     final tv = linkedTv(pc);
+    final gaming = mode == 'gaming';
     final problems = <String>[];
-    if (hasAgent(pc)) {
-      await loadDisplays(pc);
-      final mons = pcMonitors(pc);
-      if (mons.isEmpty) {
-        problems.add(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
-      } else {
-        // Bureau : tous les écrans du PC. Jeu : le plus grand seulement (27").
-        final keep = mode == 'gaming'
-            ? {mons.first.id}
-            : mons.map((d) => d.id).toSet();
-        // On allume d'abord, puis on éteint (Windows garde toujours un écran).
-        for (final d in mons.where((d) => keep.contains(d.id) && !d.active)) {
-          await agent(pc).setDisplay(d.id, true);
-          await Future.delayed(const Duration(milliseconds: 700));
-        }
-        // La TV n'est jamais un écran du PC dans ces deux modes.
-        final tvIds = {
-          if (tv != null && tv.pcDisplayId.isNotEmpty) tv.pcDisplayId,
-          ...(displays[pc.id] ?? const <PcDisplay>[])
-              .where((d) => d.looksLikeTv)
-              .map((d) => d.id),
-        };
-        final off = (displays[pc.id] ?? const <PcDisplay>[]).where(
-          (d) =>
-              d.active &&
-              (tvIds.contains(d.id) ||
-                  (mons.any((m) => m.id == d.id) && !keep.contains(d.id))),
-        );
-        for (final d in off) {
-          await agent(pc).setDisplay(d.id, false);
-          await Future.delayed(const Duration(milliseconds: 700));
-        }
-        await loadDisplays(pc);
-      }
-    } else {
-      problems.add('Écrans : installe l\'agent sur ${pc.name}.');
-    }
-    if (mode == 'gaming') {
+
+    // La TV d'abord en mode jeu : elle doit être allumée pour que le PC la voie.
+    if (gaming) {
       if (tv == null || tv.ip.isEmpty) {
         problems.add('TV : aucune TV reliée à ${pc.name}.');
       } else {
         try {
           if (!await powerOnTv(tv)) throw TvException('associe d\'abord la TV');
-          if (tv.consoleHdmiInput > 0) {
-            await Future.delayed(const Duration(seconds: 2));
-            await tvHdmi(tv, tv.consoleHdmiInput);
-          } else {
-            problems.add(
-              'TV allumée, mais choisis l\'entrée HDMI de la console dans sa fiche.',
-            );
-          }
+          await Future.delayed(const Duration(seconds: 2));
+          await tvHdmi(tv, tv.consoleHdmiInput > 0 ? tv.consoleHdmiInput : 1);
         } catch (e) {
           problems.add('TV : ${e is TvException ? e.message : e}');
         }
       }
+    }
+
+    if (!hasAgent(pc)) {
+      problems.add('Écrans : installe L House sur ${pc.name}.');
+      throw ModeException(problems.join('\n'));
+    }
+    try {
+      await loadDisplays(pc);
+      final mons = pcMonitors(pc);
+      if (mons.isEmpty) throw AgentException(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
+      final main = mons.first;
+      final keep = gaming ? {main.id} : mons.map((d) => d.id).toSet();
+      final a = agent(pc);
+      // On allume d'abord, puis on éteint (Windows garde toujours un écran).
+      for (final d in mons.where((d) => keep.contains(d.id) && !d.active)) {
+        await a.setDisplay(d.id, true);
+        await Future.delayed(const Duration(milliseconds: 700));
+      }
+      for (final d in mons.where((d) => !keep.contains(d.id) && d.active)) {
+        await a.setDisplay(d.id, false);
+        await Future.delayed(const Duration(milliseconds: 700));
+      }
+      String? tvDisplay() {
+        final list = displays[pc.id] ?? const <PcDisplay>[];
+        return list.where((d) => d.id == tv?.pcDisplayId).firstOrNull?.id ??
+            list.where((d) => d.looksLikeTv).firstOrNull?.id;
+      }
+
+      if (gaming) {
+        // La TV met quelques secondes à apparaître côté PC après l'allumage.
+        Object? err;
+        for (var i = 0; i < 6; i++) {
+          await loadDisplays(pc);
+          final id = tvDisplay();
+          if (id != null) {
+            try {
+              await a.cloneDisplay(id, main.id);
+              err = null;
+              break;
+            } catch (e) {
+              err = e;
+            }
+          } else {
+            err = 'TV non détectée par le PC';
+          }
+          await Future.delayed(const Duration(seconds: 2));
+        }
+        if (err != null) problems.add('Duplication sur la TV : $err');
+      } else {
+        await loadDisplays(pc);
+        final id = tvDisplay();
+        if (id != null &&
+            (displays[pc.id] ?? const <PcDisplay>[])
+                .any((d) => d.id == id && d.active)) {
+          await a.setDisplay(id, false);
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        if (mons.length >= 2) await a.arrangeDesk(main.id, mons[1].id);
+      }
+      await loadDisplays(pc);
+    } catch (e) {
+      problems.add('Écrans : $e');
     }
     if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
   }

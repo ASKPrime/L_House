@@ -5,7 +5,6 @@
 // Protégé par un code secret, à recopier dans l'application.
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:io';
 import 'dart:math';
 
@@ -97,6 +96,12 @@ Future<void> handle(HttpRequest req, String token) async {
         send({'ok': true});
       case ('POST', ['displays', final id, 'disable']):
         setDisplayActive(id, false);
+        send({'ok': true});
+      case ('POST', ['displays', final id, 'clone']):
+        cloneDisplay(id, json['of'] as String);
+        send({'ok': true});
+      case ('POST', ['layout', 'desk']):
+        arrangeDesk(json['main'] as String, json['left'] as String);
         send({'ok': true});
       case ('POST', ['displays', final id, 'mode']) when isMac:
         macSetResolution(
@@ -277,7 +282,7 @@ Rect? displayRect(String id) {
     }
     return _rects[id]?.$1;
   }
-  for (final d in listDisplays()) {
+  for (final d in listDisplays(details: false)) {
     final m = d.mode;
     if (m != null) {
       _rects[d.id] = (Rect(m.x, m.y, m.width, m.height), DateTime.now());
@@ -291,7 +296,8 @@ Future<void> stream(HttpRequest req, String id) async {
   final res = req.response;
   final q = req.uri.queryParameters;
   final width = int.tryParse(q['w'] ?? '') ?? 480;
-  final fps = (int.tryParse(q['fps'] ?? '') ?? 8).clamp(1, 30);
+  // Mac : chaque image passe par « screencapture », on reste sobre.
+  final fps = (int.tryParse(q['fps'] ?? '') ?? 8).clamp(1, isMac ? 4 : 20);
   final quality = (int.tryParse(q['q'] ?? '') ?? 65).clamp(20, 90);
   res.bufferOutput = false;
   res.headers.contentType = ContentType.parse(
@@ -300,6 +306,7 @@ Future<void> stream(HttpRequest req, String id) async {
   res.headers.set('cache-control', 'no-cache');
   var open = true;
   unawaited(res.done.then((_) => open = false, onError: (_) => open = false));
+  final worker = isMac ? null : await CaptureWorker.start();
   while (open) {
     final started = DateTime.now();
     final rect = displayRect(id);
@@ -310,7 +317,7 @@ Future<void> stream(HttpRequest req, String id) async {
     try {
       final jpeg = isMac
           ? await macCaptureJpeg(id, width, quality)
-          : await Isolate.run(() => captureJpeg(rect, width, quality));
+          : await worker!.capture(rect, width, quality);
       res.add(
         ascii.encode(
           '--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n',
@@ -326,6 +333,7 @@ Future<void> stream(HttpRequest req, String id) async {
         1000 ~/ fps - DateTime.now().difference(started).inMilliseconds;
     if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
   }
+  worker?.close();
   try {
     await res.close();
   } catch (_) {}

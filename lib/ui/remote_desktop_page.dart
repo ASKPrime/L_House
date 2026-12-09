@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -30,6 +31,9 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
   bool _rightClicked = false;
   String _downBtn = 'left';
   bool _touchPending = false;
+  // Alt (Windows) / Option (Mac) seul : prendre ou rendre la main.
+  bool control = true;
+  bool _altAlone = false;
 
   // Un caractère toujours présent : son effacement = touche Retour arrière.
   static const _sentinel = '​';
@@ -53,8 +57,10 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     super.dispose();
   }
 
-  void _send(Map<String, dynamic> e) =>
-      s.agent(pc).input({'display': displayId, ...e});
+  void _send(Map<String, dynamic> e) {
+    if (!control) return;
+    s.agent(pc).input({'display': displayId, ...e});
+  }
 
   Offset _norm(Offset local, Size size) =>
       Offset(local.dx / size.width, local.dy / size.height);
@@ -71,19 +77,56 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     );
   }
 
+  static final _modifierKeys = {
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.altRight,
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+    LogicalKeyboardKey.shiftLeft,
+    LogicalKeyboardKey.shiftRight,
+    LogicalKeyboardKey.capsLock,
+    LogicalKeyboardKey.fn,
+  };
+
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final k = e.logicalKey;
+    final alt =
+        k == LogicalKeyboardKey.altLeft || k == LogicalKeyboardKey.altRight;
+    if (alt) {
+      if (e is KeyDownEvent) _altAlone = true;
+      if (e is KeyUpEvent && _altAlone) {
+        _altAlone = false;
+        setState(() => control = !control);
+        HapticFeedback.selectionClick();
+      }
+      return KeyEventResult.handled;
+    }
+    if (e is KeyDownEvent) _altAlone = false;
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
       return KeyEventResult.handled;
     }
-    final vk = _vk[e.logicalKey];
+    if (!control || _modifierKeys.contains(k)) return KeyEventResult.handled;
+    final hw = HardwareKeyboard.instance;
+    final toWindows = !pc.model.toLowerCase().contains('mac');
+    final vk = _vk[k];
     final mods = <int>[
-      if (HardwareKeyboard.instance.isControlPressed) 0x11,
-      if (HardwareKeyboard.instance.isAltPressed) 0x12,
-      if (HardwareKeyboard.instance.isMetaPressed) 0x5B,
+      if (hw.isControlPressed) 0x11,
+      if (hw.isAltPressed) 0x12,
+      // ⌘ du Mac = Ctrl sur le PC (⌘C copie, ⌘V colle…).
+      if (hw.isMetaPressed) toWindows && Platform.isMacOS ? 0x11 : 0x5B,
     ];
     if (vk != null || mods.isNotEmpty) {
-      final code = vk ?? e.logicalKey.keyLabel.toUpperCase().codeUnitAt(0);
-      _send({'type': 'key', 'vk': code, 'mods': mods});
+      final label = k.keyLabel;
+      final code =
+          vk ?? (label.length == 1 ? label.toUpperCase().codeUnitAt(0) : null);
+      if (code == null) return KeyEventResult.handled;
+      _send({
+        'type': 'key',
+        'vk': code,
+        'mods': [if (hw.isShiftPressed) 0x10, ...mods.toSet()],
+      });
     } else if (e.character != null && e.character!.isNotEmpty) {
       _send({'type': 'text', 'text': e.character});
     }
@@ -123,6 +166,8 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
         .clamp(640, 1600)
         .round();
 
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFF000000),
       child: Focus(
@@ -148,6 +193,7 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
                         _send({'type': 'move', 'x': p.dx, 'y': p.dy});
                       },
                       onPointerDown: (e) {
+                        _keys.requestFocus();
                         final p = _norm(e.localPosition, size);
                         _downBtn = e.buttons == kSecondaryMouseButton
                             ? 'right'
@@ -260,6 +306,34 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
                       _send({'type': 'key', 'vk': 0x0D});
                       setState(() => keyboard = true);
                     },
+                  ),
+                ),
+              ),
+            if (isDesktop)
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _Toolbar(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            control
+                                ? '${Platform.isMacOS ? 'Option' : 'Alt'} pour rendre la main'
+                                : '${Platform.isMacOS ? 'Option' : 'Alt'} pour prendre la main',
+                            style: const TextStyle(
+                              color: Color(0xFFEBEBF5),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

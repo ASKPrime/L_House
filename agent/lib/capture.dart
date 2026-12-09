@@ -1,6 +1,8 @@
 // Capture d'un écran Windows (GDI StretchBlt, redimensionné par Windows)
 // puis compression JPEG, pour le flux vidéo en direct.
+import 'dart:async';
 import 'dart:ffi';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
@@ -140,12 +142,19 @@ class Rect {
 }
 
 Uint8List encodeFrame(Uint8List bgra, int w, int h, {int quality = 65}) {
+  // GDI laisse l'alpha à 0 : on passe en RGB (sinon le JPEG sort tout blanc).
+  final n = w * h;
+  final rgb = Uint8List(n * 3);
+  for (var i = 0, j = 0; i < n * 4; i += 4, j += 3) {
+    rgb[j] = bgra[i + 2];
+    rgb[j + 1] = bgra[i + 1];
+    rgb[j + 2] = bgra[i];
+  }
   final image = img.Image.fromBytes(
     width: w,
     height: h,
-    bytes: bgra.buffer,
-    numChannels: 4,
-    order: img.ChannelOrder.bgra,
+    bytes: rgb.buffer,
+    numChannels: 3,
   );
   return img.encodeJpg(image, quality: quality, chroma: img.JpegChroma.yuv420);
 }
@@ -154,4 +163,54 @@ Uint8List encodeFrame(Uint8List bgra, int w, int h, {int quality = 65}) {
 Uint8List captureJpeg(Rect r, int outWidth, int quality) {
   final (bgra, w, h) = captureBgra(r, outWidth);
   return encodeFrame(bgra, w, h, quality: quality);
+}
+
+/// Isolate de capture réutilisé pour toutes les images d'un flux
+/// (créer un isolate par image coûtait cher).
+class CaptureWorker {
+  final Isolate _isolate;
+  final SendPort _send;
+  final ReceivePort _recv;
+  final StreamIterator<dynamic> _replies;
+  CaptureWorker._(this._isolate, this._send, this._recv, this._replies);
+
+  static Future<CaptureWorker> start() async {
+    final recv = ReceivePort();
+    final iso = await Isolate.spawn(_main, recv.sendPort);
+    final replies = StreamIterator<dynamic>(recv);
+    await replies.moveNext();
+    return CaptureWorker._(iso, replies.current as SendPort, recv, replies);
+  }
+
+  Future<Uint8List> capture(Rect r, int width, int quality) async {
+    _send.send([r.x, r.y, r.width, r.height, width, quality]);
+    await _replies.moveNext();
+    final v = _replies.current;
+    if (v is String) throw Exception(v);
+    return (v as TransferableTypedData).materialize().asUint8List();
+  }
+
+  void close() {
+    _recv.close();
+    _isolate.kill(priority: Isolate.immediate);
+  }
+
+  static void _main(SendPort out) {
+    enableDpiAwareness();
+    final inbox = ReceivePort();
+    out.send(inbox.sendPort);
+    inbox.listen((m) {
+      final a = m as List;
+      try {
+        final jpeg = captureJpeg(
+          Rect(a[0] as int, a[1] as int, a[2] as int, a[3] as int),
+          a[4] as int,
+          a[5] as int,
+        );
+        out.send(TransferableTypedData.fromList([jpeg]));
+      } catch (e) {
+        out.send('$e');
+      }
+    });
+  }
 }

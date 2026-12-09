@@ -407,7 +407,7 @@ class DisplayInfo {
 }
 
 /// Tous les écrans branchés (actifs ou non).
-List<DisplayInfo> listDisplays() {
+List<DisplayInfo> listDisplays({bool details = true}) {
   final cfg = DisplayConfig.query(qdcAllPaths);
   final byTarget = <String, List<Uint8List>>{};
   for (final p in cfg.paths) {
@@ -429,8 +429,8 @@ List<DisplayInfo> listDisplays() {
         ref.outputTechnology,
         gdi,
         mode,
-        gdi.isEmpty ? const [] : availableModes(gdi),
-        _inches(ref),
+        gdi.isEmpty || !details ? const [] : availableModes(gdi),
+        details ? _inches(ref) : null,
       ),
     );
   }
@@ -513,4 +513,75 @@ void setResolution(String id, int width, int height, int hz) {
     final r = _u.change(name, b, nullptr, 0x1, nullptr); // CDS_UPDATEREGISTRY
     if (r != 0) throw DisplayException('Résolution refusée par Windows ($r)');
   });
+}
+
+/// Duplique l'écran [ofId] sur l'écran [id] (ex. le 27" sur la TV).
+void cloneDisplay(String id, String ofId) {
+  final cfg = DisplayConfig.query(qdcAllPaths);
+  final active = cfg.paths.where((p) => p.isActive).toList();
+  final of = active.where((p) => p.targetKey == ofId).firstOrNull;
+  if (of == null) throw DisplayException('Écran principal éteint');
+  final current = active.where((p) => p.targetKey == id).firstOrNull;
+  if (current != null && current.sourceKey == of.sourceKey) return; // déjà
+  final rest = active.where((p) => p.targetKey != id).toList();
+  final candidate = cfg.paths
+      .where(
+        (p) =>
+            p.targetKey == id &&
+            p.targetAvailable &&
+            p.sourceKey == of.sourceKey,
+      )
+      .firstOrNull;
+  if (candidate == null) {
+    throw DisplayException('Duplication impossible sur cet écran');
+  }
+  var path = Uint8List.fromList(candidate)
+    ..flags = pathActive
+    ..sourceModeIdx = of.sourceModeIdx
+    ..targetModeIdx = modeIdxInvalid;
+  var r = DisplayConfig.apply(
+    [...rest, path],
+    cfg.modes,
+    cfg.modeCount,
+    _applyFlags,
+  );
+  if (r == 0) return;
+  // Second essai : Windows choisit lui-même tous les modes.
+  final loose = [
+    for (final p in rest)
+      Uint8List.fromList(p)
+        ..sourceModeIdx = modeIdxInvalid
+        ..targetModeIdx = modeIdxInvalid,
+    path..sourceModeIdx = modeIdxInvalid,
+  ];
+  r = DisplayConfig.apply(loose, cfg.modes, cfg.modeCount, _applyFlags);
+  if (r != 0) throw DisplayException('Duplication refusée par Windows ($r)');
+}
+
+/// Disposition « bureau » : [mainId] principal en (0, 0), [leftId] collé à
+/// sa gauche et centré verticalement.
+void arrangeDesk(String mainId, String leftId) {
+  final list = listDisplays(details: false);
+  final main = list.where((d) => d.id == mainId).firstOrNull;
+  final left = list.where((d) => d.id == leftId).firstOrNull;
+  if (main?.mode == null || left?.mode == null) return;
+  final mw = main!.mode!, lw = left!.mode!;
+  void place(DisplayInfo d, int x, int y, bool primary) {
+    using((arena) {
+      final name = d.gdi.toNativeUtf16(allocator: arena);
+      final b = arena<Uint8>(_devModeSize);
+      final bd = ByteData.sublistView(b.asTypedList(_devModeSize));
+      bd.setUint16(68, _devModeSize, Endian.little);
+      if (_u.enumSettings(name, 0xffffffff, b) == 0) return;
+      bd.setInt32(76, x, Endian.little);
+      bd.setInt32(80, y, Endian.little);
+      bd.setUint32(72, 0x20, Endian.little); // DM_POSITION
+      // CDS_UPDATEREGISTRY | CDS_NORESET (| CDS_SET_PRIMARY)
+      _u.change(name, b, nullptr, 0x1 | 0x10000000 | (primary ? 0x10 : 0), nullptr);
+    });
+  }
+
+  place(main, 0, 0, true);
+  place(left, -lw.width, ((mw.height - lw.height) / 2).round(), false);
+  _u.change(nullptr, nullptr, nullptr, 0, nullptr); // applique le tout
 }

@@ -103,6 +103,14 @@ class AgentClient {
   Future<void> setDisplay(String id, bool on) =>
       _call('POST', '/displays/$id/${on ? 'enable' : 'disable'}', {});
 
+  /// Duplique l'écran [of] sur l'écran [id].
+  Future<void> cloneDisplay(String id, String of) =>
+      _call('POST', '/displays/$id/clone', {'of': of});
+
+  /// [main] principal, [left] collé à sa gauche.
+  Future<void> arrangeDesk(String main, String left) =>
+      _call('POST', '/layout/desk', {'main': main, 'left': left});
+
   Future<void> setMode(String id, int w, int h, int hz) =>
       _call('POST', '/displays/$id/mode', {'width': w, 'height': h, 'hz': hz});
 
