@@ -417,6 +417,64 @@ void macPressKey(int vk, {List<int> modifiers = const []}) {
   }
 }
 
+// ---------- État de l'écran ----------
+
+final _mainDisplay = _cg.lookupFunction<Uint32 Function(), int Function()>(
+  'CGMainDisplayID',
+);
+final _displayAsleep = _cg
+    .lookupFunction<Int32 Function(Uint32), int Function(int)>(
+      'CGDisplayIsAsleep',
+    );
+final _sessionDict = _cg.lookupFunction<Pointer Function(), Pointer Function()>(
+  'CGSessionCopyCurrentDictionary',
+);
+final _cfStr = _cf
+    .lookupFunction<
+      Pointer Function(Pointer, Pointer<Utf8>, Uint32),
+      Pointer Function(Pointer, Pointer<Utf8>, int)
+    >('CFStringCreateWithCString');
+final _dictGet = _cf
+    .lookupFunction<
+      Pointer Function(Pointer, Pointer),
+      Pointer Function(Pointer, Pointer)
+    >('CFDictionaryGetValue');
+final _boolValue = _cf
+    .lookupFunction<Uint8 Function(Pointer), int Function(Pointer)>(
+      'CFBooleanGetValue',
+    );
+
+/// Écran principal en veille.
+bool macScreenAsleep() {
+  try {
+    return _displayAsleep(_mainDisplay()) != 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Session verrouillée (écran de connexion affiché).
+bool macLocked() {
+  try {
+    final dict = _sessionDict();
+    if (dict == nullptr) return false;
+    final key = using(
+      (a) => _cfStr(
+        nullptr,
+        'CGSSessionScreenIsLocked'.toNativeUtf8(allocator: a),
+        0x08000100, // kCFStringEncodingUTF8
+      ),
+    );
+    final v = _dictGet(dict, key);
+    final locked = v != nullptr && _boolValue(v) != 0;
+    _cfRelease(key);
+    _cfRelease(dict);
+    return locked;
+  } catch (_) {
+    return false;
+  }
+}
+
 // ---------- Alimentation ----------
 
 Future<void> macPower(String action) async {

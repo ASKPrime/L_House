@@ -104,3 +104,26 @@ void pressKey(int vk, {List<int> modifiers = const []}) {
     for (final m in modifiers.reversed) keyInput(vk: m, flags: f(m) | 0x2),
   ]);
 }
+
+typedef _OpenInputDesktopC = IntPtr Function(Uint32, Int32, Uint32);
+typedef _OpenInputDesktop = int Function(int, int, int);
+typedef _CloseDesktopC = Int32 Function(IntPtr);
+typedef _CloseDesktop = int Function(int);
+
+final _openInputDesktop = _user32
+    .lookupFunction<_OpenInputDesktopC, _OpenInputDesktop>('OpenInputDesktop');
+final _closeDesktop = _user32.lookupFunction<_CloseDesktopC, _CloseDesktop>(
+  'CloseDesktop',
+);
+
+/// Session Windows verrouillée : le bureau de saisie n'est plus accessible.
+bool winLocked() {
+  try {
+    final h = _openInputDesktop(0, 0, 0x100); // DESKTOP_SWITCHDESKTOP
+    if (h == 0) return true;
+    _closeDesktop(h);
+    return false;
+  } catch (_) {
+    return false;
+  }
+}

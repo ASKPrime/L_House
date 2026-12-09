@@ -216,7 +216,14 @@ class HomeStore extends ChangeNotifier {
           548,
         ]);
         status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
-        if (ok && hasAgent(d)) await loadDisplays(d);
+        if (ok) pcSleeping.remove(d.id);
+        if (ok && hasAgent(d)) {
+          await loadDisplays(d);
+          try {
+            final st = await agent(d).status();
+            pcLocked[d.id] = st['locked'] == true || st['screenOff'] == true;
+          } catch (_) {}
+        }
     }
     notifyListeners();
   }
@@ -266,9 +273,7 @@ class HomeStore extends ChangeNotifier {
     final host = hostDevice(devices);
     for (final pc in devices.where(
       (d) =>
-          d.kind == DeviceKind.computer &&
-          d != host &&
-          d.agentToken.isNotEmpty,
+          d.kind == DeviceKind.computer && d != host && d.agentToken.isNotEmpty,
     )) {
       unawaited(locateAgent(pc));
     }
@@ -301,9 +306,7 @@ class HomeStore extends ChangeNotifier {
 
   /// Code saisi mais adresse encore inconnue (recherche en cours).
   bool agentPending(Device d) =>
-      d.kind == DeviceKind.computer &&
-      d.ip.isEmpty &&
-      d.agentToken.isNotEmpty;
+      d.kind == DeviceKind.computer && d.ip.isEmpty && d.agentToken.isNotEmpty;
 
   AgentClient agent(Device d) {
     if (!hasAgent(d)) throw AgentException('Agent non configuré sur ${d.name}');
@@ -336,7 +339,30 @@ class HomeStore extends ChangeNotifier {
     await loadDisplays(pc);
   }
 
-  Future<void> pcPower(Device pc, String action) => agent(pc).power(action);
+  /// Session verrouillée ou écran éteint (affiché sous l'ordinateur).
+  final pcLocked = <String, bool>{};
+
+  /// Mis en veille depuis l'app : « En veille » jusqu'à son retour.
+  final pcSleeping = <String>{};
+
+  Future<void> pcPower(Device pc, String action) async {
+    await agent(pc).power(action);
+    switch (action) {
+      case 'lock':
+        pcLocked[pc.id] = true;
+      case 'sleep' || 'shutdown':
+        if (action == 'sleep') pcSleeping.add(pc.id);
+        status[pc.id] = OnlineStatus.offline;
+    }
+    notifyListeners();
+    // Vérifie l'état réel quelques secondes plus tard.
+    unawaited(
+      Future.delayed(
+        Duration(seconds: action == 'lock' ? 4 : 30),
+        () => refresh(pc),
+      ),
+    );
+  }
 
   /// Affiche (ou retire) le PC sur une TV branchée en HDMI, sans toucher au câble :
   /// l'écran TV est activé/désactivé côté Windows et la TV bascule d'entrée.
@@ -453,7 +479,9 @@ class HomeStore extends ChangeNotifier {
     try {
       await loadDisplays(pc);
       final mons = pcMonitors(pc);
-      if (mons.isEmpty) throw AgentException(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
+      if (mons.isEmpty) {
+        throw AgentException(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
+      }
       final main = mons.first;
       final keep = gaming ? {main.id} : mons.map((d) => d.id).toSet();
       final a = agent(pc);
@@ -496,8 +524,9 @@ class HomeStore extends ChangeNotifier {
         await loadDisplays(pc);
         final id = tvDisplay();
         if (id != null &&
-            (displays[pc.id] ?? const <PcDisplay>[])
-                .any((d) => d.id == id && d.active)) {
+            (displays[pc.id] ?? const <PcDisplay>[]).any(
+              (d) => d.id == id && d.active,
+            )) {
           await a.setDisplay(id, false);
           await Future.delayed(const Duration(milliseconds: 700));
         }
@@ -585,7 +614,9 @@ class HomeStore extends ChangeNotifier {
         }
         // Association faite une fois pour toutes : on ne la redemande pas
         // d'office (TV qui se réveille, Wi-Fi instable…).
-        throw TvException('La TV ne répond pas encore, réessaie dans un instant.');
+        throw TvException(
+          'La TV ne répond pas encore, réessaie dans un instant.',
+        );
       }
       return false;
     }

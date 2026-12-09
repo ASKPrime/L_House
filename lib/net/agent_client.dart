@@ -157,6 +157,10 @@ class AgentClient {
     const Duration(seconds: 30),
   );
 
+  /// État de la session : {'locked': bool, 'screenOff': bool, …}.
+  Future<Map<String, dynamic>> status() async =>
+      (await _call('GET', '/status')) as Map<String, dynamic>;
+
   Future<void> power(String action) => _call('POST', '/power/$action', {});
 }
 

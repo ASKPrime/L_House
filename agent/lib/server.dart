@@ -82,6 +82,8 @@ Future<void> handle(HttpRequest req, String token) async {
           'hostname': Platform.localHostname,
           'os': Platform.operatingSystemVersion,
           'version': version,
+          'locked': isMac ? macLocked() : input.winLocked(),
+          'screenOff': isMac && macScreenAsleep(),
         });
       case ('GET', ['displays']):
         send(

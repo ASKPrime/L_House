@@ -64,7 +64,10 @@ String statusText(HomeStore s, Device d) {
       if (t.volume != null) return 'Allumée · volume ${t.volume}';
       return d.paired ? 'Disponible' : 'À associer';
     case DeviceKind.computer:
-      return st == OnlineStatus.online ? 'Allumé' : 'Éteint ou en veille';
+      if (st != OnlineStatus.online) {
+        return s.pcSleeping.contains(d.id) ? 'En veille' : 'Éteint ou en veille';
+      }
+      return s.pcLocked[d.id] == true ? 'Verrouillé' : 'Allumé';
   }
 }
 
