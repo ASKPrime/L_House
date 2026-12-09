@@ -15,15 +15,15 @@ const _key = Color(0x1FFFFFFF);
 const _keyHi = Color(0x33FFFFFF);
 
 class _App {
-  final String name, link;
-  const _App(this.name, this.link);
+  final String name, link, logo;
+  const _App(this.name, this.link, this.logo);
 }
 
 const _apps = [
-  _App('Prime Video', 'https://app.primevideo.com'),
-  _App('YouTube', 'https://www.youtube.com'),
-  _App('Netflix', 'https://www.netflix.com/title'),
-  _App('Disney+', 'https://www.disneyplus.com'),
+  _App('Prime Video', 'https://app.primevideo.com', 'assets/apps/prime.png'),
+  _App('YouTube', 'https://www.youtube.com', 'assets/apps/youtube.png'),
+  _App('Netflix', 'https://www.netflix.com/title', 'assets/apps/netflix.png'),
+  _App('Disney+', 'https://www.disneyplus.com', 'assets/apps/disney.png'),
 ];
 
 enum _Phase { idle, connecting, connected, needsPairing, offline, noIp }
@@ -546,84 +546,12 @@ class _AppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const size = 64.0;
-    final Widget face = switch (app.name) {
-      'Netflix' => Container(
-        color: const Color(0xFF000000),
-        alignment: Alignment.center,
-        child: const Text(
-          'N',
-          style: TextStyle(
-            color: Color(0xFFE50914),
-            fontSize: 40,
-            fontWeight: FontWeight.w900,
-            height: 1,
-          ),
-        ),
-      ),
-      'YouTube' => Container(
-        color: CupertinoColors.white,
-        alignment: Alignment.center,
-        child: Container(
-          width: 40,
-          height: 28,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFF0000),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(
-            CupertinoIcons.play_arrow_solid,
-            color: CupertinoColors.white,
-            size: 18,
-          ),
-        ),
-      ),
-      'Prime Video' => Container(
-        color: const Color(0xFF1A242F),
-        alignment: Alignment.center,
-        child: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'prime',
-              style: TextStyle(
-                color: CupertinoColors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                height: 1,
-              ),
-            ),
-            Text(
-              'video',
-              style: TextStyle(
-                color: Color(0xFF00A8E1),
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                height: 1.1,
-              ),
-            ),
-          ],
-        ),
-      ),
-      _ => Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0B1B48), Color(0xFF1240A8)],
-          ),
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'Disney+',
-          style: TextStyle(
-            color: CupertinoColors.white,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            fontStyle: FontStyle.italic,
-          ),
-        ),
-      ),
-    };
+    // Logos officiels des applications (assets/apps).
+    final Widget face = Image.asset(
+      app.logo,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.high,
+    );
     return GestureDetector(
       onTap: onTap,
       child: Column(

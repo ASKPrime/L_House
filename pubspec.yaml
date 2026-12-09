@@ -57,6 +57,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/lhouse-glyph.png
+    - assets/apps/
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

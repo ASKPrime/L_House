@@ -755,9 +755,6 @@ class _GameModeRowState extends State<_GameModeRow> {
         color: on ? CupertinoColors.white : const Color(0xFF636366),
       ),
       title: const Text('Mode jeu'),
-      subtitle: Text(
-        busy ? 'Réglage en cours…' : '27" seul · TV sur la console',
-      ),
       onTap: () => _set(!on),
       trailing: busy
           ? const CupertinoActivityIndicator()
