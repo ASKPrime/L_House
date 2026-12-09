@@ -78,7 +78,9 @@ class Device {
     kind: DeviceKind.values.byName(j['kind']),
     roomId: j['roomId'],
     ip: j['ip'] ?? '',
-    mac: j['mac'] ?? '',
+    mac: (j['mac'] as String? ?? '').isEmpty && j['id'] == 'tv-tcl'
+        ? '28:7B:11:90:E9:5C' // TV d'Alexis (Wi-Fi)
+        : j['mac'] ?? '',
     model: j['model'] ?? '',
     favorite: j['favorite'] ?? false,
     paired: j['paired'] ?? false,
@@ -178,6 +180,7 @@ List<Profile> defaultProfiles() => [
       kind: DeviceKind.tv,
       roomId: 'chambre-alexis',
       ip: '192.168.1.170',
+      mac: '28:7B:11:90:E9:5C',
       model: 'TCL 55" P8K · Google TV',
       pcId: 'pc-fixe',
     ),
