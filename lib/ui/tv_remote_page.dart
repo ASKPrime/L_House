@@ -308,6 +308,19 @@ class _TvRemotePageState extends State<TvRemotePage> {
                 style: const TextStyle(color: Color(0xFF8E8E93), fontSize: 14),
               ),
             ),
+            // AirPods : ouvre directement le Bluetooth de la TV.
+            _RoundKey(
+              size: 46,
+              onTap: () => _app(
+                'intent:#Intent;action=android.settings.BLUETOOTH_SETTINGS;end',
+              ),
+              child: const Icon(
+                CupertinoIcons.headphones,
+                color: CupertinoColors.white,
+                size: 21,
+              ),
+            ),
+            const SizedBox(width: 12),
             _RoundKey(
               size: 46,
               color: tv.isOn == false || phase != _Phase.connected

@@ -51,6 +51,7 @@ class AgentClient {
     String method,
     String path, [
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 10),
   ]) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
     try {
@@ -63,7 +64,7 @@ class AgentClient {
         req.headers.contentType = ContentType.json;
         req.write(jsonEncode(body));
       }
-      final res = await req.close().timeout(const Duration(seconds: 10));
+      final res = await req.close().timeout(timeout);
       final text = await utf8.decoder.bind(res).join();
       final data = text.isEmpty ? null : jsonDecode(text);
       if (res.statusCode == 401) {
@@ -124,5 +125,58 @@ class AgentClient {
   }
 
   /// shutdown, restart, sleep, lock
+  /// Sorties audio et appareils Bluetooth de l'ordinateur.
+  Future<AudioState> audio() async => AudioState.fromJson(
+    await _call('GET', '/audio', null, const Duration(seconds: 25))
+        as Map<String, dynamic>,
+  );
+
+  Future<void> setOutput(String id) =>
+      _call('POST', '/audio/output', {'id': id}, const Duration(seconds: 25));
+
+  Future<void> bluetooth(String address, bool connect) => _call(
+    'POST',
+    '/bluetooth/$address/${connect ? 'connect' : 'disconnect'}',
+    {},
+    const Duration(seconds: 30),
+  );
+
   Future<void> power(String action) => _call('POST', '/power/$action', {});
+}
+
+class AudioOutput {
+  final String id, name;
+  final bool isDefault;
+  AudioOutput(this.id, this.name, this.isDefault);
+}
+
+class BtDevice {
+  final String address, name, kind; // kind : audio | controller | other
+  final bool connected;
+  BtDevice(this.address, this.name, this.kind, this.connected);
+}
+
+class AudioState {
+  final List<AudioOutput> outputs;
+  final List<BtDevice> bluetooth;
+  AudioState(this.outputs, this.bluetooth);
+
+  AudioOutput? get current => outputs.where((o) => o.isDefault).firstOrNull;
+
+  factory AudioState.fromJson(Map<String, dynamic> j) => AudioState(
+    [
+      for (final o in (j['outputs'] as List? ?? const []))
+        AudioOutput('${o['id']}', '${o['name']}', o['default'] == true),
+    ],
+    [
+      for (final b in (j['bluetooth'] as List? ?? const []))
+        if ('${b['kind']}' != 'other')
+          BtDevice(
+            '${b['address']}',
+            '${b['name']}',
+            '${b['kind']}',
+            b['connected'] == true,
+          ),
+    ],
+  );
 }

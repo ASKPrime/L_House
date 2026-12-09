@@ -19,6 +19,7 @@ class HomeStore extends ChangeNotifier {
   List<Profile> profiles = [];
   String? currentProfileId;
   final Map<String, List<PcDisplay>> displays = {};
+  final Map<String, AudioState> audio = {};
   final Map<String, String> agentErrors = {};
   final Map<String, OnlineStatus> status = {};
   final Map<String, GoveeState> lights = {};
@@ -313,6 +314,24 @@ class HomeStore extends ChangeNotifier {
     } catch (_) {
       // TV non associée : l'écran du PC a quand même changé
     }
+  }
+
+  // ---------- Son ----------
+
+  Future<void> loadAudio(Device pc) async {
+    audio[pc.id] = await agent(pc).audio();
+    notifyListeners();
+  }
+
+  Future<void> setAudioOutput(Device pc, String id) async {
+    await agent(pc).setOutput(id);
+    await loadAudio(pc);
+  }
+
+  Future<void> setBluetooth(Device pc, String address, bool connect) async {
+    await agent(pc).bluetooth(address, connect);
+    await Future.delayed(const Duration(seconds: 3));
+    await loadAudio(pc);
   }
 
   // ---------- Modes du PC ----------

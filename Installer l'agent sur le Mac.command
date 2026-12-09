@@ -7,6 +7,10 @@ export PATH="$HOME/flutter/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 git pull --ff-only || true
 DEST="$HOME/Library/Application Support/L House"
 mkdir -p "$DEST"
+# Bluetooth (AirPods, manette) : petit outil blueutil via Homebrew.
+if command -v brew >/dev/null && ! command -v blueutil >/dev/null; then
+  brew install blueutil
+fi
 echo "Compilation de l'agent…"
 (cd agent && dart pub get >/dev/null && dart compile exe bin/maison_agent.dart -o "$DEST/L House Agent") || exit 1
 "$DEST/L House Agent" --install || exit 1

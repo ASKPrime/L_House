@@ -7,13 +7,15 @@ import 'dart:isolate';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:maison_agent/audio_mac.dart';
+import 'package:maison_agent/audio_win.dart';
 import 'package:maison_agent/capture.dart';
 import 'package:maison_agent/displays.dart';
 import 'package:maison_agent/input.dart' as input;
 import 'package:maison_agent/mac.dart';
 
 const port = 47800;
-const version = '0.3.0';
+const version = '0.4.0';
 final isMac = Platform.isMacOS;
 
 Future<void> main(List<String> args) async {
@@ -134,6 +136,17 @@ Future<void> handle(HttpRequest req, String token) async {
       case ('GET', ['displays', final id, 'stream']):
         await stream(req, id);
         return;
+      // Son : sorties audio et appareils Bluetooth (AirPods, manette…)
+      case ('GET', ['audio']):
+        send(await (isMac ? macAudio() : winAudio()));
+      case ('POST', ['audio', 'output']):
+        final id = json['id'] as String;
+        isMac ? macSetOutput(id) : await winSetOutput(id);
+        send({'ok': true});
+      case ('POST', ['bluetooth', final address, 'connect' || 'disconnect']):
+        final on = path.last == 'connect';
+        await (isMac ? macBluetooth(address, on) : winBluetooth(address, on));
+        send({'ok': true});
       case ('POST', ['input']):
         handleInput(json);
         send({'ok': true});

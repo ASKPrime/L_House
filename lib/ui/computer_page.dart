@@ -12,6 +12,7 @@ import 'device_edit_page.dart';
 import 'device_screens.dart';
 import 'live_screen.dart';
 import 'remote_desktop_page.dart';
+import 'sound_sheet.dart';
 
 const _card = kSurface;
 const _grey = Color(0xFF8E8E93);
@@ -190,6 +191,11 @@ class _ComputerPageState extends State<ComputerPage> {
                               ),
                           ],
                         ),
+                        if (agent && online)
+                          CupertinoListSection.insetGrouped(
+                            backgroundColor: const Color(0x00000000),
+                            children: [_SoundRow(pc: d)],
+                          ),
                         const _Header('Alimentation'),
                         _Pad(
                           Row(
@@ -704,6 +710,46 @@ class _AgentSetup extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Une seule ligne « Son » : sortie actuelle ; un appui ouvre le choix.
+class _SoundRow extends StatefulWidget {
+  final Device pc;
+  const _SoundRow({required this.pc});
+
+  @override
+  State<_SoundRow> createState() => _SoundRowState();
+}
+
+class _SoundRowState extends State<_SoundRow> {
+  @override
+  void initState() {
+    super.initState();
+    final s = context.read<HomeStore>();
+    if (s.audio[widget.pc.id] == null) {
+      s.loadAudio(widget.pc).catchError((_) {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    final a = s.audio[widget.pc.id];
+    final bt = a?.bluetooth.where((b) => b.connected && b.kind == 'audio');
+    return CupertinoListTile(
+      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+      leading: Icon(
+        bt != null && bt.isNotEmpty
+            ? CupertinoIcons.headphones
+            : CupertinoIcons.speaker_2_fill,
+        color: CupertinoColors.white,
+      ),
+      title: const Text('Son'),
+      additionalInfo: Text(a?.current?.name ?? ''),
+      trailing: const CupertinoListTileChevron(),
+      onTap: () => showSoundSheet(context, widget.pc),
     );
   }
 }
