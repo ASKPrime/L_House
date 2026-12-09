@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -13,7 +15,7 @@ class RoomPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
     final room = s.room(roomId);
-    if (room == null) return const CupertinoPageScaffold(child: SizedBox());
+    if (room == null) return const AppScaffold(child: SizedBox());
     final devs = s.inRoom(roomId);
     return LargeTitlePage(
       title: room.name,

@@ -26,7 +26,7 @@ class MaisonApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoApp(
-      title: 'Maison',
+      title: 'L House',
       debugShowCheckedModeBanner: false,
       locale: const Locale('fr'),
       supportedLocales: const [Locale('fr'), Locale('en')],
@@ -37,8 +37,8 @@ class MaisonApp extends StatelessWidget {
       theme: const CupertinoThemeData(
         brightness: Brightness.dark,
         primaryColor: CupertinoColors.white,
-        scaffoldBackgroundColor: CupertinoColors.black,
-        barBackgroundColor: Color(0xE6000000),
+        scaffoldBackgroundColor: Color(0xFF0D0D10),
+        barBackgroundColor: Color(0xCC111114),
       ),
       home: const Root(),
     );
@@ -64,6 +64,12 @@ class Root extends StatelessWidget {
   }
 }
 
+Widget _pageFor(Device d) => switch (d.kind) {
+  DeviceKind.tv => TvRemotePage(deviceId: d.id),
+  DeviceKind.light => LightPage(deviceId: d.id),
+  DeviceKind.computer => ComputerPage(deviceId: d.id),
+};
+
 class RootTabs extends StatelessWidget {
   const RootTabs({super.key});
 
@@ -72,9 +78,10 @@ class RootTabs extends StatelessWidget {
     final s = context.read<HomeStore>();
     final tabs = s.tabDevices;
     if (tabs.isEmpty) return const HomePage();
+    if (tabs.length == 1) return _pageFor(tabs.first);
     return CupertinoTabScaffold(
       tabBar: CupertinoTabBar(
-        backgroundColor: const Color(0xE6000000),
+        backgroundColor: const Color(0xD9101013),
         activeColor: CupertinoColors.white,
         inactiveColor: const Color(0xFF636366),
         border: const Border(
@@ -83,23 +90,10 @@ class RootTabs extends StatelessWidget {
         items: [
           for (final d in tabs)
             BottomNavigationBarItem(icon: Icon(tabIcon(d)), label: d.name),
-          const BottomNavigationBarItem(
-            icon: Icon(CupertinoIcons.house_fill),
-            label: 'Maison',
-          ),
         ],
       ),
-      tabBuilder: (ctx, i) => CupertinoTabView(
-        builder: (_) {
-          if (i >= tabs.length) return const HomePage();
-          final d = tabs[i];
-          return switch (d.kind) {
-            DeviceKind.tv => TvRemotePage(deviceId: d.id),
-            DeviceKind.light => LightPage(deviceId: d.id),
-            DeviceKind.computer => ComputerPage(deviceId: d.id),
-          };
-        },
-      ),
+      tabBuilder: (ctx, i) =>
+          CupertinoTabView(builder: (_) => _pageFor(tabs[i])),
     );
   }
 }

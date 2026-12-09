@@ -87,7 +87,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build macos --release
-      - run: ditto -c -k --keepParent build/macos/Build/Products/Release/Maison.app Maison-macos.zip
+      - run: ditto -c -k --keepParent "build/macos/Build/Products/Release/L House.app" Maison-macos.zip
       # Vérifie que la version iPhone compile (la signature viendra avec le compte Apple Developer).
       - run: flutter build ios --release --no-codesign
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,13 @@
-# Maison
+# L House
 
 Application native (Flutter) pour piloter toute la maison depuis Windows, macOS, iPhone et Android, avec une interface inspirée des apps Apple.
+
+## Nouveautés 0.3
+
+- Page PC fixe : les écrans du PC dessinés à leur place (27" horizontal, 24" vertical) avec leur **image en direct**.
+- Bouton blanc **Se connecter au PC** : bureau à distance plein écran (image en direct, souris, clavier, choix de l'écran). Toucher = clic, glisser = cliquer-glisser, appui long = clic droit.
+- Thème sombre en dégradé, comptes en monochrome, icône L House.
+- Plus d'onglet Maison : la barre du bas ne contient que les appareils du compte ; « Voir tous les appareils » est sur la page des comptes.
 
 ## Nouveautés 0.2
 

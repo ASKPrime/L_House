@@ -6,11 +6,13 @@ import '../models.dart';
 import '../net/android_tv.dart';
 import '../store.dart';
 import 'common.dart';
+import 'profile_page.dart';
+import 'theme.dart';
 import 'device_edit_page.dart';
 
-const _bg = Color(0xFF000000);
-const _key = Color(0xFF2C2C2E);
-const _keyHi = Color(0xFF3A3A3C);
+const _bg = kBase;
+const _key = Color(0x1FFFFFFF);
+const _keyHi = Color(0x33FFFFFF);
 
 const _apps = <(String, String, Color)>[
   ('Netflix', 'https://www.netflix.com/title', Color(0xFFE50914)),
@@ -152,8 +154,11 @@ class _TvRemotePageState extends State<TvRemotePage> {
       child: CupertinoPageScaffold(
         backgroundColor: _bg,
         navigationBar: CupertinoNavigationBar(
-          backgroundColor: _bg,
+          backgroundColor: kBar,
           border: null,
+          leading: ModalRoute.of(context)?.canPop == true
+              ? null
+              : const ProfileButton(),
           middle: Text(
             d.name,
             style: const TextStyle(color: CupertinoColors.white),
@@ -161,42 +166,47 @@ class _TvRemotePageState extends State<TvRemotePage> {
           trailing: CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => openEditor(context, d),
-            child: const Icon(CupertinoIcons.ellipsis_circle),
+            child: const Icon(CupertinoIcons.ellipsis_circle, color: Color(0xFF8E8E93)),
           ),
         ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: switch (phase) {
-                _Phase.connected => _remote(d, tv),
-                _Phase.idle || _Phase.connecting => const Center(
-                  child: CupertinoActivityIndicator(radius: 14),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: AppBackground()),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: switch (phase) {
+                    _Phase.connected => _remote(d, tv),
+                    _Phase.idle || _Phase.connecting => const Center(
+                      child: CupertinoActivityIndicator(radius: 14),
+                    ),
+                    _Phase.needsPairing => _info(
+                      CupertinoIcons.link,
+                      'Associer cette TV',
+                      'Une seule fois : un code à 6 caractères va s\'afficher sur la TV. Elle doit être allumée.',
+                      busy ? null : _pair,
+                      busy ? 'Préparation…' : 'Afficher le code sur la TV',
+                    ),
+                    _Phase.offline => _info(
+                      CupertinoIcons.wifi_slash,
+                      'TV injoignable',
+                      'Elle est peut-être éteinte complètement ou sur un autre réseau.${error == null ? '' : '\n\n$error'}',
+                      _connect,
+                      'Réessayer',
+                    ),
+                    _Phase.noIp => _info(
+                      CupertinoIcons.number,
+                      'Adresse IP à renseigner',
+                      'Indique l\'adresse IP de la TV, ou utilise la recherche automatique dans Réglages.',
+                      () => openEditor(context, d),
+                      'Modifier',
+                    ),
+                  },
                 ),
-                _Phase.needsPairing => _info(
-                  CupertinoIcons.link,
-                  'Associer cette TV',
-                  'Une seule fois : un code à 6 caractères va s\'afficher sur la TV. Elle doit être allumée.',
-                  busy ? null : _pair,
-                  busy ? 'Préparation…' : 'Afficher le code sur la TV',
-                ),
-                _Phase.offline => _info(
-                  CupertinoIcons.wifi_slash,
-                  'TV injoignable',
-                  'Elle est peut-être éteinte complètement ou sur un autre réseau.${error == null ? '' : '\n\n$error'}',
-                  _connect,
-                  'Réessayer',
-                ),
-                _Phase.noIp => _info(
-                  CupertinoIcons.number,
-                  'Adresse IP à renseigner',
-                  'Indique l\'adresse IP de la TV, ou utilise la recherche automatique dans Réglages.',
-                  () => openEditor(context, d),
-                  'Modifier',
-                ),
-              },
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -231,10 +241,18 @@ class _TvRemotePageState extends State<TvRemotePage> {
             style: const TextStyle(color: CupertinoColors.systemGrey),
           ),
           const SizedBox(height: 22),
-          CupertinoButton.filled(
+          CupertinoButton(
+            color: CupertinoColors.white,
+            disabledColor: const Color(0x66FFFFFF),
             borderRadius: BorderRadius.circular(14),
             onPressed: action,
-            child: Text(label),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: CupertinoColors.black,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
           if (device != null)
             Padding(

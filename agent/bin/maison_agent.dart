@@ -1,14 +1,18 @@
 // Agent Maison pour Windows : petit serveur HTTP local (port 47800) qui
 // permet à l'application de gérer les écrans et l'alimentation du PC.
 // Protégé par un code secret, à recopier dans l'application.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:maison_agent/capture.dart';
 import 'package:maison_agent/displays.dart';
+import 'package:maison_agent/input.dart' as input;
 
 const port = 47800;
-const version = '0.1.0';
+const version = '0.2.0';
 
 Future<void> main(List<String> args) async {
   if (!Platform.isWindows) {
@@ -18,6 +22,7 @@ Future<void> main(List<String> args) async {
   if (args.contains('--install')) return install();
   if (args.contains('--uninstall')) return uninstall();
 
+  enableDpiAwareness();
   final token = await loadToken();
   final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
   stdout.writeln('Agent Maison $version prêt sur le port $port.');
@@ -35,7 +40,8 @@ Future<void> main(List<String> args) async {
 }
 
 File get configFile {
-  final dir = Directory('${Platform.environment['APPDATA'] ?? '.'}\\Maison')..createSync(recursive: true);
+  final dir = Directory('${Platform.environment['APPDATA'] ?? '.'}\\Maison')
+    ..createSync(recursive: true);
   return File('${dir.path}\\agent.json');
 }
 
@@ -61,7 +67,9 @@ Future<void> handle(HttpRequest req, String token) async {
     res.write(jsonEncode(body));
   }
 
-  final auth = req.headers.value('authorization') ?? '';
+  final auth =
+      req.headers.value('authorization') ??
+      'Bearer ${req.uri.queryParameters['token'] ?? ''}';
   final path = req.uri.pathSegments;
   if (path.isEmpty || path.first != 'ping') {
     if (auth != 'Bearer $token') {
@@ -71,14 +79,20 @@ Future<void> handle(HttpRequest req, String token) async {
     }
   }
   final body = req.method == 'POST' ? await utf8.decoder.bind(req).join() : '';
-  final json = body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>;
+  final json = body.isEmpty
+      ? <String, dynamic>{}
+      : jsonDecode(body) as Map<String, dynamic>;
 
   try {
     switch ((req.method, path)) {
       case ('GET', ['ping']):
         send({'app': 'maison-agent', 'version': version});
       case ('GET', ['status']):
-        send({'hostname': Platform.localHostname, 'os': Platform.operatingSystemVersion, 'version': version});
+        send({
+          'hostname': Platform.localHostname,
+          'os': Platform.operatingSystemVersion,
+          'version': version,
+        });
       case ('GET', ['displays']):
         send(listDisplays().map((d) => d.toJson()).toList());
       case ('POST', ['displays', final id, 'enable']):
@@ -88,7 +102,18 @@ Future<void> handle(HttpRequest req, String token) async {
         setDisplayActive(id, false);
         send({'ok': true});
       case ('POST', ['displays', final id, 'mode']):
-        setResolution(id, json['width'] as int, json['height'] as int, (json['hz'] as int?) ?? 0);
+        setResolution(
+          id,
+          json['width'] as int,
+          json['height'] as int,
+          (json['hz'] as int?) ?? 0,
+        );
+        send({'ok': true});
+      case ('GET', ['displays', final id, 'stream']):
+        await stream(req, id);
+        return;
+      case ('POST', ['input']):
+        handleInput(json);
         send({'ok': true});
       case ('POST', ['power', final action]):
         send({'ok': true});
@@ -112,7 +137,10 @@ Future<void> power(String action) async {
     case 'restart':
       await Process.run('shutdown', ['/r', '/t', '0']);
     case 'sleep':
-      await Process.run('rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']);
+      await Process.run('rundll32.exe', [
+        'powrprof.dll,SetSuspendState',
+        '0,1,0',
+      ]);
     case 'lock':
       await Process.run('rundll32.exe', ['user32.dll,LockWorkStation']);
   }
@@ -123,21 +151,150 @@ Future<void> power(String action) async {
 Future<void> install() async {
   final exe = Platform.resolvedExecutable;
   final task = await Process.run('schtasks', [
-    '/create', '/f', '/sc', 'onlogon', '/rl', 'highest', '/tn', 'MaisonAgent',
-    '/tr', 'powershell.exe -WindowStyle Hidden -Command "& \'$exe\'"',
+    '/create',
+    '/f',
+    '/sc',
+    'onlogon',
+    '/rl',
+    'highest',
+    '/tn',
+    'MaisonAgent',
+    '/tr',
+    'powershell.exe -WindowStyle Hidden -Command "& \'$exe\'"',
   ]);
-  stdout.writeln(task.exitCode == 0 ? 'Démarrage automatique activé.' : 'Échec tâche planifiée : ${task.stderr}');
+  stdout.writeln(
+    task.exitCode == 0
+        ? 'Démarrage automatique activé.'
+        : 'Échec tâche planifiée : ${task.stderr}',
+  );
   final fw = await Process.run('netsh', [
-    'advfirewall', 'firewall', 'add', 'rule', 'name=Maison Agent', 'dir=in', 'action=allow',
-    'protocol=TCP', 'localport=$port', 'profile=private',
+    'advfirewall',
+    'firewall',
+    'add',
+    'rule',
+    'name=Maison Agent',
+    'dir=in',
+    'action=allow',
+    'protocol=TCP',
+    'localport=$port',
+    'profile=private',
   ]);
-  stdout.writeln(fw.exitCode == 0 ? 'Pare-feu ouvert sur le réseau privé.' : 'Échec pare-feu : ${fw.stdout}');
+  stdout.writeln(
+    fw.exitCode == 0
+        ? 'Pare-feu ouvert sur le réseau privé.'
+        : 'Échec pare-feu : ${fw.stdout}',
+  );
   stdout.writeln('Code à saisir dans l\'application : ${await loadToken()}');
   await Process.start('schtasks', ['/run', '/tn', 'MaisonAgent']);
 }
 
 Future<void> uninstall() async {
   await Process.run('schtasks', ['/delete', '/f', '/tn', 'MaisonAgent']);
-  await Process.run('netsh', ['advfirewall', 'firewall', 'delete', 'rule', 'name=Maison Agent']);
+  await Process.run('netsh', [
+    'advfirewall',
+    'firewall',
+    'delete',
+    'rule',
+    'name=Maison Agent',
+  ]);
   stdout.writeln('Agent désinstallé.');
+}
+
+// ---------- Flux vidéo ----------
+
+final _rects = <String, (Rect, DateTime)>{};
+
+Rect? displayRect(String id) {
+  final cached = _rects[id];
+  if (cached != null && DateTime.now().difference(cached.$2).inSeconds < 3) {
+    return cached.$1;
+  }
+  for (final d in listDisplays()) {
+    final m = d.mode;
+    if (m != null) {
+      _rects[d.id] = (Rect(m.x, m.y, m.width, m.height), DateTime.now());
+    }
+  }
+  return _rects[id]?.$1;
+}
+
+/// Flux MJPEG (multipart/x-mixed-replace) : ?w=largeur&fps=images/s&q=qualité
+Future<void> stream(HttpRequest req, String id) async {
+  final res = req.response;
+  final q = req.uri.queryParameters;
+  final width = int.tryParse(q['w'] ?? '') ?? 480;
+  final fps = (int.tryParse(q['fps'] ?? '') ?? 8).clamp(1, 30);
+  final quality = (int.tryParse(q['q'] ?? '') ?? 65).clamp(20, 90);
+  res.bufferOutput = false;
+  res.headers.contentType = ContentType.parse(
+    'multipart/x-mixed-replace; boundary=frame',
+  );
+  res.headers.set('cache-control', 'no-cache');
+  var open = true;
+  unawaited(res.done.then((_) => open = false, onError: (_) => open = false));
+  while (open) {
+    final started = DateTime.now();
+    final rect = displayRect(id);
+    if (rect == null) {
+      await Future.delayed(const Duration(seconds: 1));
+      continue;
+    }
+    try {
+      final jpeg = await Isolate.run(() => captureJpeg(rect, width, quality));
+      res.add(
+        ascii.encode(
+          '--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n',
+        ),
+      );
+      res.add(jpeg);
+      res.add(ascii.encode('\r\n'));
+      await res.flush();
+    } catch (_) {
+      break;
+    }
+    final wait =
+        1000 ~/ fps - DateTime.now().difference(started).inMilliseconds;
+    if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
+  }
+  try {
+    await res.close();
+  } catch (_) {}
+}
+
+// ---------- Souris et clavier ----------
+
+/// {display, type: move|down|up|click|scroll|text|key, x, y (0..1), button, delta, text, vk, mods}
+void handleInput(Map<String, dynamic> j) {
+  final type = j['type'] as String? ?? '';
+  final id = j['display'] as String?;
+  if (id != null && j['x'] != null && j['y'] != null) {
+    final r = displayRect(id);
+    if (r != null) {
+      final x =
+          r.x +
+          ((j['x'] as num).toDouble().clamp(0, 1) * (r.width - 1)).round();
+      final y =
+          r.y +
+          ((j['y'] as num).toDouble().clamp(0, 1) * (r.height - 1)).round();
+      input.moveTo(x, y);
+    }
+  }
+  final btn = j['button'] as String? ?? 'left';
+  switch (type) {
+    case 'down':
+      input.button(btn, true);
+    case 'up':
+      input.button(btn, false);
+    case 'click':
+      input.click(btn);
+    case 'scroll':
+      input.scroll((j['delta'] as num? ?? 0).toDouble());
+    case 'text':
+      input.typeText(j['text'] as String? ?? '');
+    case 'key':
+      input.pressKey(
+        j['vk'] as int,
+        modifiers: [for (final m in (j['mods'] as List? ?? const [])) m as int],
+      );
+  }
 }

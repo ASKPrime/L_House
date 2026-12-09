@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -7,6 +9,7 @@ import '../models.dart';
 import '../net/govee.dart';
 import '../store.dart';
 import 'common.dart';
+import 'profile_page.dart';
 import 'device_edit_page.dart';
 
 class LightPage extends StatefulWidget {
@@ -55,15 +58,17 @@ class _LightPageState extends State<LightPage> {
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
     final d = s.device(widget.deviceId);
-    if (d == null) return const CupertinoPageScaffold(child: SizedBox());
+    if (d == null) return const AppScaffold(child: SizedBox());
     final l = s.lightState(d);
     final online = s.status[d.id] == OnlineStatus.online;
     final color = lightColor(l);
     final brightness = _dragBrightness ?? l.brightness.toDouble();
 
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.black,
+    return AppScaffold(
       navigationBar: CupertinoNavigationBar(
+        leading: ModalRoute.of(context)?.canPop == true
+            ? null
+            : const ProfileButton(),
         middle: Text(d.name),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,

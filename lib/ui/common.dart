@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -99,8 +101,8 @@ class DeviceTile extends StatelessWidget {
       accent = lightColor(s.lightState(device));
     }
     final bg = active
-        ? (dark ? const Color(0xFF2C2C2E) : CupertinoColors.white)
-        : (dark ? const Color(0xFF161618) : const Color(0xFFE9E9EE));
+        ? (dark ? kSurfaceHi : CupertinoColors.white)
+        : (dark ? kSurface : const Color(0xFFE9E9EE));
     final room = s.room(device.roomId);
 
     return GestureDetector(
@@ -342,8 +344,7 @@ class LargeTitlePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.black,
+    return AppScaffold(
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
@@ -355,7 +356,7 @@ class LargeTitlePage extends StatelessWidget {
             leading: leading,
             previousPageTitle: previousTitle,
             border: null,
-            backgroundColor: const Color(0xD9000000),
+            backgroundColor: kBar,
           ),
           if (onRefresh != null)
             CupertinoSliverRefreshControl(onRefresh: onRefresh),

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:maison_agent/displays.dart';
+import 'package:maison_agent/input.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -25,5 +26,17 @@ void main() {
     expect(b.getUint32(12, Endian.little), 0xffffffff);
     expect(b.getUint32(32, Endian.little), 0xffffffff);
     expect(p.targetKey, '0_4660_7');
+  });
+
+  test('structures INPUT de SendInput (64 bits)', () {
+    final m = ByteData.sublistView(mouseInput(0x800, data: -240));
+    expect(m.lengthInBytes, 40);
+    expect(m.getUint32(0, Endian.little), 0);
+    expect(m.getInt32(16, Endian.little), -240);
+    expect(m.getUint32(20, Endian.little), 0x800);
+    final k = ByteData.sublistView(keyInput(scan: 0xE9, flags: 0x4));
+    expect(k.getUint32(0, Endian.little), 1);
+    expect(k.getUint16(10, Endian.little), 0xE9);
+    expect(k.getUint32(12, Endian.little), 0x4);
   });
 }

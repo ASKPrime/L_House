@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -70,8 +72,7 @@ class _SearchPageState extends State<_SearchPage> {
     final what = widget.kind == DeviceKind.tv
         ? 'TV Google TV / Android TV'
         : 'lumières Govee';
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.black,
+    return AppScaffold(
       navigationBar: CupertinoNavigationBar(
         middle: Text('Ajouter : ${widget.kind.label.toLowerCase()}'),
       ),

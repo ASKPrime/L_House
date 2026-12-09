@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -239,8 +241,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
-    return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.black,
+    return AppScaffold(
       navigationBar: CupertinoNavigationBar(
         middle: Text(d.kind.label),
         trailing: CupertinoButton(

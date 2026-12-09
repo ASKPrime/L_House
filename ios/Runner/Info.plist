@@ -13,7 +13,7 @@
 		<string>_androidtvremote2._tcp</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Maison</string>
+	<string>L House</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -18,7 +18,7 @@ class PcDisplay {
   final bool active;
   final bool primary;
   final String connection;
-  final int? width, height, hz;
+  final int? width, height, hz, x, y;
   final List<(int, int, int)> modes;
 
   PcDisplay.fromJson(Map<String, dynamic> j)
@@ -30,10 +30,14 @@ class PcDisplay {
       width = j['width'],
       height = j['height'],
       hz = j['hz'],
+      x = j['x'],
+      y = j['y'],
       modes = [
         for (final m in (j['modes'] as List? ?? const []))
           (m['width'] as int, m['height'] as int, m['hz'] as int),
       ];
+
+  bool get portrait => (height ?? 0) > (width ?? 1);
 
   String get resolution => width == null ? '' : '$width × $height · $hz Hz';
 }
@@ -92,6 +96,32 @@ class AgentClient {
 
   Future<void> setMode(String id, int w, int h, int hz) =>
       _call('POST', '/displays/$id/mode', {'width': w, 'height': h, 'hz': hz});
+
+  Uri streamUri(
+    String displayId, {
+    int width = 480,
+    int fps = 8,
+    int quality = 65,
+  }) => Uri.parse(
+    'http://$host:$kAgentPort/displays/$displayId/stream?w=$width&fps=$fps&q=$quality&token=$token',
+  );
+
+  static final HttpClient _input = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 2);
+
+  /// Souris/clavier : envoi rapide, sans attendre la réponse en détail.
+  Future<void> input(Map<String, dynamic> event) async {
+    try {
+      final req = await _input.postUrl(
+        Uri.parse('http://$host:$kAgentPort/input'),
+      );
+      req.headers.set('authorization', 'Bearer $token');
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(event));
+      final res = await req.close();
+      await res.drain<void>();
+    } catch (_) {}
+  }
 
   /// shutdown, restart, sleep, lock
   Future<void> power(String action) => _call('POST', '/power/$action', {});

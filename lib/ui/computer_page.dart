@@ -1,3 +1,5 @@
+import 'theme.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -5,9 +7,12 @@ import '../models.dart';
 import '../net/agent_client.dart';
 import '../store.dart';
 import 'common.dart';
+import 'profile_page.dart';
 import 'device_edit_page.dart';
+import 'live_screen.dart';
+import 'remote_desktop_page.dart';
 
-const _card = Color(0xFF161618);
+const _card = kSurface;
 const _grey = Color(0xFF8E8E93);
 
 class ComputerPage extends StatefulWidget {
@@ -84,7 +89,7 @@ class _ComputerPageState extends State<ComputerPage> {
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
     final d = s.device(widget.deviceId);
-    if (d == null) return const CupertinoPageScaffold(child: SizedBox());
+    if (d == null) return const AppScaffold(child: SizedBox());
     final st = s.status[d.id] ?? OnlineStatus.unknown;
     final online = st == OnlineStatus.online;
     final isMac = d.model.toLowerCase().contains('mac');
@@ -92,10 +97,13 @@ class _ComputerPageState extends State<ComputerPage> {
     final displays = s.displays[d.id];
     final agentError = s.agentErrors[d.id];
 
-    return CupertinoPageScaffold(
+    return AppScaffold(
       navigationBar: CupertinoNavigationBar(
-        backgroundColor: CupertinoColors.black,
+        backgroundColor: kBar,
         border: null,
+        leading: ModalRoute.of(context)?.canPop == true
+            ? null
+            : const ProfileButton(),
         middle: Text(d.name),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
@@ -104,132 +112,322 @@ class _ComputerPageState extends State<ComputerPage> {
         ),
       ),
       child: SafeArea(
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          slivers: [
-            CupertinoSliverRefreshControl(onRefresh: () => s.refresh(d)),
-            SliverList.list(
-              children: [
-                const SizedBox(height: 12),
-                Icon(
-                  isMac
-                      ? CupertinoIcons.device_laptop
-                      : CupertinoIcons.desktopcomputer,
-                  size: 64,
-                  color: online
-                      ? CupertinoColors.white
-                      : const Color(0xFF3A3A3C),
+        child: Column(
+          children: [
+            Expanded(
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    StatusDot(st),
-                    const SizedBox(width: 6),
-                    Text(
-                      statusText(s, d),
-                      style: const TextStyle(color: _grey),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                if (!online)
-                  _Pad(
-                    CupertinoButton.filled(
-                      color: CupertinoColors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      onPressed: () {
-                        if (d.mac.isEmpty) {
-                          showMessage(
-                            context,
-                            'Adresse MAC manquante',
-                            'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
-                          );
-                          return;
-                        }
-                        haptic();
-                        guard(context, () async {
-                          await s.wake(d);
-                          await Future.delayed(const Duration(seconds: 25));
-                          await s.refresh(d);
-                        });
-                      },
-                      child: const Text(
-                        'Allumer',
-                        style: TextStyle(
-                          color: CupertinoColors.black,
-                          fontWeight: FontWeight.w600,
-                        ),
+                slivers: [
+                  CupertinoSliverRefreshControl(onRefresh: () => s.refresh(d)),
+                  SliverList.list(
+                    children: [
+                      const SizedBox(height: 16),
+                      isMac
+                          ? Icon(
+                              CupertinoIcons.device_laptop,
+                              size: 64,
+                              color: online
+                                  ? CupertinoColors.white
+                                  : const Color(0xFF3A3A3C),
+                            )
+                          : _MonitorsHero(
+                              pc: d,
+                              displays: online ? displays : null,
+                              onOpen: (id) => _connect(d, id),
+                            ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          StatusDot(st),
+                          const SizedBox(width: 6),
+                          Text(
+                            statusText(s, d),
+                            style: const TextStyle(color: _grey),
+                          ),
+                        ],
                       ),
-                    ),
-                  ),
-                if (online && agent) ...[
-                  const _Header('Écrans'),
-                  if (displays == null && agentError == null)
-                    const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: CupertinoActivityIndicator(),
-                    ),
-                  if (agentError != null)
-                    _Pad(
-                      Text(
-                        agentError,
-                        style: const TextStyle(
-                          color: CupertinoColors.systemRed,
-                        ),
-                      ),
-                    ),
-                  for (final disp in displays ?? const <PcDisplay>[])
-                    _DisplayCard(
-                      pc: d,
-                      display: disp,
-                      onMode: () => _pickMode(d, disp),
-                    ),
-                  const _Header('Alimentation'),
-                  _Pad(
-                    Row(
-                      children: [
-                        _PowerButton(
-                          CupertinoIcons.lock_fill,
-                          'Verrouiller',
-                          () => guard(context, () => s.pcPower(d, 'lock')),
-                        ),
-                        _PowerButton(
-                          CupertinoIcons.moon_fill,
-                          'Veille',
-                          () => _confirmPower(d, 'sleep', 'Mettre en veille'),
-                        ),
-                        _PowerButton(
-                          CupertinoIcons.arrow_clockwise,
-                          'Redémarrer',
-                          () => _confirmPower(d, 'restart', 'Redémarrer'),
-                        ),
-                        _PowerButton(
-                          CupertinoIcons.power,
-                          'Éteindre',
-                          () => _confirmPower(d, 'shutdown', 'Éteindre'),
+                      const SizedBox(height: 24),
+                      if (online && agent) ...[
+                        const _Header('Écrans'),
+                        if (displays == null && agentError == null)
+                          const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: CupertinoActivityIndicator(),
+                          ),
+                        if (agentError != null)
+                          _Pad(
+                            Text(
+                              agentError,
+                              style: const TextStyle(
+                                color: CupertinoColors.systemRed,
+                              ),
+                            ),
+                          ),
+                        for (final disp in displays ?? const <PcDisplay>[])
+                          _DisplayCard(
+                            pc: d,
+                            display: disp,
+                            onMode: () => _pickMode(d, disp),
+                          ),
+                        const _Header('Alimentation'),
+                        _Pad(
+                          Row(
+                            children: [
+                              _PowerButton(
+                                CupertinoIcons.lock_fill,
+                                'Verrouiller',
+                                () =>
+                                    guard(context, () => s.pcPower(d, 'lock')),
+                              ),
+                              _PowerButton(
+                                CupertinoIcons.moon_fill,
+                                'Veille',
+                                () => _confirmPower(
+                                  d,
+                                  'sleep',
+                                  'Mettre en veille',
+                                ),
+                              ),
+                              _PowerButton(
+                                CupertinoIcons.arrow_clockwise,
+                                'Redémarrer',
+                                () => _confirmPower(d, 'restart', 'Redémarrer'),
+                              ),
+                              _PowerButton(
+                                CupertinoIcons.power,
+                                'Éteindre',
+                                () => _confirmPower(d, 'shutdown', 'Éteindre'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
-                    ),
+                      if (online && !agent && !isMac) _AgentSetup(device: d),
+                      if (isMac)
+                        const _Pad(
+                          Text(
+                            'Le contrôle du Mac (écran, veille, extinction) arrive avec l\'agent macOS.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: _grey),
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+                    ],
                   ),
                 ],
-                if (online && !agent && !isMac) _AgentSetup(device: d),
-                if (isMac)
-                  const _Pad(
-                    Text(
-                      'Le contrôle du Mac (écran, veille, extinction) arrive avec l\'agent macOS.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: _grey),
-                    ),
-                  ),
-                const SizedBox(height: 40),
-              ],
+              ),
             ),
+            if (!isMac)
+              _BottomButton(
+                label: !online ? 'Allumer' : 'Se connecter au PC',
+                icon: !online
+                    ? CupertinoIcons.power
+                    : CupertinoIcons.rectangle_on_rectangle,
+                onTap: () {
+                  haptic();
+                  if (!online) {
+                    if (d.mac.isEmpty) {
+                      showMessage(
+                        context,
+                        'Adresse MAC manquante',
+                        'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
+                      );
+                      return;
+                    }
+                    guard(context, () async {
+                      await s.wake(d);
+                      await Future.delayed(const Duration(seconds: 25));
+                      await s.refresh(d);
+                    });
+                  } else {
+                    _connect(d, null);
+                  }
+                },
+              ),
           ],
         ),
       ),
+    );
+  }
+
+  void _connect(Device d, String? displayId) {
+    final s = context.read<HomeStore>();
+    if (!s.hasAgent(d)) {
+      showMessage(
+        context,
+        'Agent requis',
+        'Installe MaisonAgent.exe sur le PC puis saisis son code (menu ⋯) pour voir et contrôler l\'écran.',
+      );
+      return;
+    }
+    Navigator.of(context, rootNavigator: true).push(
+      CupertinoPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => RemoteDesktopPage(pcId: d.id, displayId: displayId),
+      ),
+    );
+  }
+}
+
+class _BottomButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _BottomButton({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+      child: SizedBox(
+        width: double.infinity,
+        child: CupertinoButton(
+          color: CupertinoColors.white,
+          borderRadius: BorderRadius.circular(16),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          onPressed: onTap,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: CupertinoColors.black, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: CupertinoColors.black,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 17,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Les écrans du PC dessinés à leur place réelle, avec leur image en direct.
+/// Sans agent : silhouettes d'un 27" horizontal et d'un 24" vertical.
+class _MonitorsHero extends StatelessWidget {
+  final Device pc;
+  final List<PcDisplay>? displays;
+  final void Function(String? id) onOpen;
+  const _MonitorsHero({
+    required this.pc,
+    required this.displays,
+    required this.onOpen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    final tvIds = s.devices
+        .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
+        .map((t) => t.pcDisplayId)
+        .toSet();
+    final live = (displays ?? const <PcDisplay>[])
+        .where(
+          (d) =>
+              d.active &&
+              d.width != null &&
+              d.x != null &&
+              !tvIds.contains(d.id),
+        )
+        .toList();
+    // Rectangles dans l'espace du bureau Windows
+    final rects = live.isNotEmpty
+        ? [
+            for (final d in live)
+              (
+                d,
+                Rect.fromLTWH(
+                  d.x!.toDouble(),
+                  d.y!.toDouble(),
+                  d.width!.toDouble(),
+                  d.height!.toDouble(),
+                ),
+              ),
+          ]
+        : <(PcDisplay?, Rect)>[
+            (null, const Rect.fromLTWH(0, 420, 2560, 1440)), // 27" horizontal
+            (null, const Rect.fromLTWH(2560, 0, 1080, 1920)), // 24" vertical
+          ];
+    final bounds = rects
+        .map((r) => r.$2)
+        .reduce((a, b) => a.expandToInclude(b));
+
+    return LayoutBuilder(
+      builder: (ctx, c) {
+        final maxW = c.maxWidth - 40;
+        const maxH = 230.0;
+        final scale = (maxW / bounds.width) < (maxH / bounds.height)
+            ? maxW / bounds.width
+            : maxH / bounds.height;
+        final w = bounds.width * scale, h = bounds.height * scale;
+        return Center(
+          child: SizedBox(
+            width: w,
+            height: h,
+            child: Stack(
+              children: [
+                for (final (disp, r) in rects)
+                  Positioned(
+                    left: (r.left - bounds.left) * scale + 3,
+                    top: (r.top - bounds.top) * scale + 3,
+                    width: r.width * scale - 6,
+                    height: r.height * scale - 6,
+                    child: GestureDetector(
+                      onTap: disp == null ? null : () => onOpen(disp.id),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0B0B0D),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: const Color(0x33FFFFFF),
+                            width: 1.5,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: disp == null
+                            ? Center(
+                                child: Text(
+                                  r.width > r.height ? '27"' : '24"',
+                                  style: const TextStyle(
+                                    color: Color(0x55FFFFFF),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            : LiveScreen(
+                                uri: s
+                                    .agent(pc)
+                                    .streamUri(
+                                      disp.id,
+                                      width: 480,
+                                      fps: 6,
+                                      quality: 55,
+                                    ),
+                                placeholder: const Center(
+                                  child: CupertinoActivityIndicator(),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
