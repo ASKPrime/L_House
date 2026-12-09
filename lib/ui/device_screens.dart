@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../local_agent.dart';
 import '../store.dart';
 import 'live_screen.dart';
 
@@ -98,11 +99,15 @@ class TvScreen extends StatelessWidget {
     final pc = s.device(tv.pcId);
     final st = s.tvState(tv);
     Widget? live;
-    if (pc != null && s.hasAgent(pc) && s.tvShowsPc(tv) == true) {
+    // Sur le PC lui-même, pas de capture de son propre écran (trop lourd).
+    if (pc != null &&
+        s.hasAgent(pc) &&
+        s.tvShowsPc(tv) == true &&
+        hostDevice(s.devices) != pc) {
       live = LiveScreen(
         uri: s
             .agent(pc)
-            .streamUri(tv.pcDisplayId, width: 480, fps: 20, quality: 55),
+            .streamUri(tv.pcDisplayId, width: 480, fps: 15, quality: 55),
         placeholder: const Center(child: CupertinoActivityIndicator()),
       );
     } else if (st.isOn == true && _logoFor(st.app) != null) {

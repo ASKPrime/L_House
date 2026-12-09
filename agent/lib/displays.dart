@@ -452,6 +452,25 @@ const _applyFlags =
     sdcAllowChanges |
     sdcSaveToDatabase;
 
+/// Applique [paths] ; si Windows refuse (ex. erreur 87 en sortie de
+/// duplication), réessaie en le laissant choisir les modes, puis la
+/// disposition enregistrée.
+int _applySafe(List<Uint8List> paths, DisplayConfig cfg) {
+  var r = DisplayConfig.apply(paths, cfg.modes, cfg.modeCount, _applyFlags);
+  if (r == 0) return 0;
+  final loose = [
+    for (final p in paths)
+      Uint8List.fromList(p)
+        ..sourceModeIdx = modeIdxInvalid
+        ..targetModeIdx = modeIdxInvalid,
+  ];
+  r = DisplayConfig.apply(loose, cfg.modes, cfg.modeCount, _applyFlags);
+  if (r == 0) return 0;
+  // SDC_APPLY | SDC_TOPOLOGY_SUPPLIED | SDC_ALLOW_PATH_ORDER_CHANGES
+  r = DisplayConfig.apply(loose, Uint8List(0), 0, 0x80 | 0x10 | 0x2000);
+  return r;
+}
+
 void setDisplayActive(String id, bool enable) {
   final cfg = DisplayConfig.query(qdcAllPaths);
   final active = cfg.paths.where((p) => p.isActive).toList();
@@ -461,8 +480,8 @@ void setDisplayActive(String id, bool enable) {
     if (rest.isEmpty) {
       throw DisplayException('Impossible de désactiver le dernier écran');
     }
-    final r = DisplayConfig.apply(rest, cfg.modes, cfg.modeCount, _applyFlags);
-    if (r != 0) throw DisplayException('SetDisplayConfig: $r');
+    final r = _applySafe(rest, cfg);
+    if (r != 0) throw DisplayException('Windows refuse ce changement ($r)');
     return;
   }
   if (active.any((p) => p.targetKey == id)) return; // déjà allumé
@@ -482,13 +501,8 @@ void setDisplayActive(String id, bool enable) {
     ..flags = pathActive
     ..sourceModeIdx = modeIdxInvalid
     ..targetModeIdx = modeIdxInvalid;
-  final r = DisplayConfig.apply(
-    [...active, path],
-    cfg.modes,
-    cfg.modeCount,
-    _applyFlags,
-  );
-  if (r != 0) throw DisplayException('SetDisplayConfig: $r');
+  final r = _applySafe([...active, path], cfg);
+  if (r != 0) throw DisplayException('Windows refuse ce changement ($r)');
 }
 
 void setResolution(String id, int width, int height, int hz) {

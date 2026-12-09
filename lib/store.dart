@@ -503,6 +503,24 @@ class HomeStore extends ChangeNotifier {
       final main = mons.first;
       final keep = gaming ? {main.id} : mons.map((d) => d.id).toSet();
       final a = agent(pc);
+      String? tvDisplay() {
+        final list = displays[pc.id] ?? const <PcDisplay>[];
+        return list.where((d) => d.id == tv?.pcDisplayId).firstOrNull?.id ??
+            list.where((d) => d.looksLikeTv).firstOrNull?.id;
+      }
+
+      // Bureau : on coupe d'abord la TV (fin de la duplication), sinon
+      // Windows refuse de rallumer le 24" (erreur 87).
+      if (!gaming) {
+        final id = tvDisplay();
+        if (id != null &&
+            (displays[pc.id] ?? const <PcDisplay>[]).any(
+              (d) => d.id == id && d.active,
+            )) {
+          await a.setDisplay(id, false);
+          await Future.delayed(const Duration(milliseconds: 900));
+        }
+      }
       // On allume d'abord, puis on éteint (Windows garde toujours un écran).
       for (final d in mons.where((d) => keep.contains(d.id) && !d.active)) {
         await a.setDisplay(d.id, true);
@@ -512,12 +530,6 @@ class HomeStore extends ChangeNotifier {
         await a.setDisplay(d.id, false);
         await Future.delayed(const Duration(milliseconds: 700));
       }
-      String? tvDisplay() {
-        final list = displays[pc.id] ?? const <PcDisplay>[];
-        return list.where((d) => d.id == tv?.pcDisplayId).firstOrNull?.id ??
-            list.where((d) => d.looksLikeTv).firstOrNull?.id;
-      }
-
       if (gaming) {
         // La TV met quelques secondes à apparaître côté PC après l'allumage.
         Object? err;
@@ -538,17 +550,8 @@ class HomeStore extends ChangeNotifier {
           await Future.delayed(const Duration(seconds: 2));
         }
         if (err != null) problems.add('Duplication sur la TV : $err');
-      } else {
-        await loadDisplays(pc);
-        final id = tvDisplay();
-        if (id != null &&
-            (displays[pc.id] ?? const <PcDisplay>[]).any(
-              (d) => d.id == id && d.active,
-            )) {
-          await a.setDisplay(id, false);
-          await Future.delayed(const Duration(milliseconds: 700));
-        }
-        if (mons.length >= 2) await a.arrangeDesk(main.id, mons[1].id);
+      } else if (mons.length >= 2) {
+        await a.arrangeDesk(main.id, mons[1].id);
       }
       await loadDisplays(pc);
     } catch (e) {

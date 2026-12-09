@@ -136,7 +136,9 @@ class _ComputerPageState extends State<ComputerPage> {
                           ? LaptopScreen(on: online, label: d.name)
                           : _MonitorsHero(
                               pc: d,
-                              displays: online ? displays : null,
+                              // Pas de flux de soi-même : inutile et ça
+                              // chargeait le PC (capture de son propre écran).
+                              displays: online && !isHost ? displays : null,
                             ),
                       const SizedBox(height: 10),
                       Row(
@@ -508,7 +510,7 @@ class _MonitorsHero extends StatelessWidget {
                                     .streamUri(
                                       disp.id,
                                       width: 480,
-                                      fps: 20,
+                                      fps: 15,
                                       quality: 55,
                                     ),
                                 placeholder: const Center(
