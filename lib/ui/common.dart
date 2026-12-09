@@ -19,6 +19,15 @@ const roomIcons = <String, IconData>{
 
 IconData roomIcon(Room r) => roomIcons[r.icon] ?? CupertinoIcons.house_fill;
 
+IconData tabIcon(Device d) => switch (d.kind) {
+  DeviceKind.computer =>
+    d.model.toLowerCase().contains('mac')
+        ? CupertinoIcons.device_laptop
+        : CupertinoIcons.desktopcomputer,
+  DeviceKind.tv => CupertinoIcons.tv_fill,
+  DeviceKind.light => CupertinoIcons.lightbulb_fill,
+};
+
 IconData kindIcon(DeviceKind k) => switch (k) {
   DeviceKind.computer => CupertinoIcons.desktopcomputer,
   DeviceKind.tv => CupertinoIcons.tv,
@@ -90,8 +99,8 @@ class DeviceTile extends StatelessWidget {
       accent = lightColor(s.lightState(device));
     }
     final bg = active
-        ? (dark ? const Color(0xFF3A3A3C) : CupertinoColors.white)
-        : (dark ? const Color(0xFF1C1C1E) : const Color(0xFFE9E9EE));
+        ? (dark ? const Color(0xFF2C2C2E) : CupertinoColors.white)
+        : (dark ? const Color(0xFF161618) : const Color(0xFFE9E9EE));
     final room = s.room(device.roomId);
 
     return GestureDetector(
@@ -318,6 +327,7 @@ class LargeTitlePage extends StatelessWidget {
   final String title;
   final List<Widget> slivers;
   final Widget? trailing;
+  final Widget? leading;
   final Future<void> Function()? onRefresh;
   final String? previousTitle;
   const LargeTitlePage({
@@ -325,6 +335,7 @@ class LargeTitlePage extends StatelessWidget {
     required this.title,
     required this.slivers,
     this.trailing,
+    this.leading,
     this.onRefresh,
     this.previousTitle,
   });
@@ -332,7 +343,7 @@ class LargeTitlePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground,
+      backgroundColor: CupertinoColors.black,
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
@@ -341,11 +352,10 @@ class LargeTitlePage extends StatelessWidget {
           CupertinoSliverNavigationBar(
             largeTitle: Text(title),
             trailing: trailing,
+            leading: leading,
             previousPageTitle: previousTitle,
             border: null,
-            backgroundColor: CupertinoColors.systemGroupedBackground
-                .resolveFrom(context)
-                .withValues(alpha: 0.85),
+            backgroundColor: const Color(0xD9000000),
           ),
           if (onRefresh != null)
             CupertinoSliverRefreshControl(onRefresh: onRefresh),

@@ -71,7 +71,7 @@ class _SearchPageState extends State<_SearchPage> {
         ? 'TV Google TV / Android TV'
         : 'lumières Govee';
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground,
+      backgroundColor: CupertinoColors.black,
       navigationBar: CupertinoNavigationBar(
         middle: Text('Ajouter : ${widget.kind.label.toLowerCase()}'),
       ),

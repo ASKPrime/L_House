@@ -60,10 +60,21 @@ jobs:
           cache: true
       - run: flutter build windows --release
       - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath Maison-windows.zip
+      - name: Agent Windows
+        working-directory: agent
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+          dart compile exe bin/maison_agent.dart -o ../MaisonAgent.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Maison-windows
           path: Maison-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MaisonAgent
+          path: MaisonAgent.exe
 
   apple:
     needs: tests

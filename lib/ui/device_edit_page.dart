@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
+import '../net/agent_client.dart';
 import '../net/wol.dart';
 import '../store.dart';
 import 'common.dart';
@@ -20,9 +21,11 @@ class DeviceEditPage extends StatefulWidget {
 
 class _DeviceEditPageState extends State<DeviceEditPage> {
   late final Device d;
-  late final TextEditingController name, ip, mac, model;
+  late final TextEditingController name, ip, mac, model, token;
   late String roomId;
-  late bool favorite;
+  late bool inTabs;
+  late String pcId, pcDisplayId;
+  late int hdmi;
 
   @override
   void initState() {
@@ -33,7 +36,11 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     mac = TextEditingController(text: d.mac);
     model = TextEditingController(text: d.model);
     roomId = d.roomId;
-    favorite = d.favorite;
+    token = TextEditingController(text: d.agentToken);
+    inTabs = context.read<HomeStore>().profile?.tabs.contains(d.id) ?? false;
+    pcId = d.pcId;
+    pcDisplayId = d.pcDisplayId;
+    hdmi = d.pcHdmiInput;
   }
 
   Future<void> _save() async {
@@ -61,7 +68,21 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
       ..mac = mac.text.trim().toUpperCase()
       ..model = model.text.trim()
       ..roomId = roomId
-      ..favorite = favorite;
+      ..agentToken = token.text.trim().toUpperCase()
+      ..pcId = pcId
+      ..pcDisplayId = pcDisplayId
+      ..pcHdmiInput = hdmi;
+    final p = s.profile;
+    if (p != null && inTabs != p.tabs.contains(d.id)) {
+      if (inTabs && p.tabs.length >= 4) {
+        return showMessage(
+          context,
+          'Barre du bas pleine',
+          'Retire d\'abord un appareil (4 au maximum).',
+        );
+      }
+      inTabs ? p.tabs.add(d.id) : p.tabs.remove(d.id);
+    }
     if (ipChanged) d.paired = false;
     await s.save();
     s.refresh(d);
@@ -116,11 +137,110 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     );
   }
 
+  Widget _pcSection(HomeStore s) {
+    final pcs = s.ofKind(DeviceKind.computer);
+    final pc = s.device(pcId);
+    final list = pc == null ? null : s.displays[pc.id];
+    final disp = list?.where((x) => x.id == pcDisplayId).firstOrNull;
+    return CupertinoFormSection.insetGrouped(
+      header: const Text('BRANCHÉE À UN PC'),
+      footer: const Text(
+        'Permet d\'afficher ou non le PC sur cette TV sans débrancher le câble HDMI.',
+      ),
+      children: [
+        CupertinoListTile(
+          title: const Text('Ordinateur'),
+          additionalInfo: Text(pc?.name ?? 'Aucun'),
+          trailing: const CupertinoListTileChevron(),
+          onTap: () => _sheet<String>(
+            'Ordinateur',
+            [('', 'Aucun'), for (final p in pcs) (p.id, p.name)],
+            (v) {
+              setState(() {
+                pcId = v;
+                pcDisplayId = '';
+              });
+              final p = s.device(v);
+              if (p != null && s.hasAgent(p)) s.loadDisplays(p);
+            },
+          ),
+        ),
+        if (pc != null)
+          CupertinoListTile(
+            title: const Text('Écran du PC'),
+            additionalInfo: Text(
+              disp?.name ?? (pcDisplayId.isEmpty ? 'À choisir' : 'Enregistré'),
+            ),
+            trailing: const CupertinoListTileChevron(),
+            onTap: () async {
+              if (!s.hasAgent(pc)) {
+                return showMessage(
+                  context,
+                  'Agent requis',
+                  'Installe d\'abord l\'agent Maison sur ${pc.name}.',
+                );
+              }
+              await s.loadDisplays(pc);
+              final l = s.displays[pc.id] ?? const <PcDisplay>[];
+              if (!mounted) return;
+              if (l.isEmpty) {
+                return showMessage(
+                  context,
+                  'Aucun écran',
+                  s.agentErrors[pc.id] ?? 'Le PC ne répond pas.',
+                );
+              }
+              _sheet<String>('Quel écran est cette TV ?', [
+                for (final x in l) (x.id, '${x.name} · ${x.connection}'),
+              ], (v) => setState(() => pcDisplayId = v));
+            },
+          ),
+        if (pc != null)
+          CupertinoListTile(
+            title: const Text('Entrée HDMI du PC'),
+            additionalInfo: Text(hdmi == 0 ? 'Ne pas changer' : 'HDMI $hdmi'),
+            trailing: const CupertinoListTileChevron(),
+            onTap: () => _sheet<int>('Entrée HDMI', [
+              (0, 'Ne pas changer'),
+              for (var i = 1; i <= 4; i++) (i, 'HDMI $i'),
+            ], (v) => setState(() => hdmi = v)),
+          ),
+      ],
+    );
+  }
+
+  void _sheet<T>(
+    String title,
+    List<(T, String)> options,
+    void Function(T) onPick,
+  ) {
+    showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: Text(title),
+        actions: [
+          for (final o in options)
+            CupertinoActionSheetAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                onPick(o.$1);
+              },
+              child: Text(o.$2),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Annuler'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground,
+      backgroundColor: CupertinoColors.black,
       navigationBar: CupertinoNavigationBar(
         middle: Text(d.kind.label),
         trailing: CupertinoButton(
@@ -155,13 +275,14 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
                   trailing: const CupertinoListTileChevron(),
                   onTap: _pickRoom,
                 ),
-                CupertinoListTile(
-                  title: const Text('Favori'),
-                  trailing: CupertinoSwitch(
-                    value: favorite,
-                    onChanged: (v) => setState(() => favorite = v),
+                if (s.profile != null)
+                  CupertinoListTile(
+                    title: Text('Dans la barre de ${s.profile!.name}'),
+                    trailing: CupertinoSwitch(
+                      value: inTabs,
+                      onChanged: (v) => setState(() => inTabs = v),
+                    ),
                   ),
-                ),
               ],
             ),
             CupertinoFormSection.insetGrouped(
@@ -191,6 +312,23 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
                   ),
               ],
             ),
+            if (d.kind == DeviceKind.computer)
+              CupertinoFormSection.insetGrouped(
+                header: const Text('AGENT MAISON'),
+                footer: const Text(
+                  'Code affiché par MaisonAgent.exe sur le PC (écrans, résolution, extinction).',
+                ),
+                children: [
+                  CupertinoTextFormFieldRow(
+                    controller: token,
+                    prefix: const Text('Code'),
+                    textAlign: TextAlign.end,
+                    placeholder: 'ABCD2345',
+                    textCapitalization: TextCapitalization.characters,
+                  ),
+                ],
+              ),
+            if (d.kind == DeviceKind.tv) _pcSection(s),
             CupertinoListSection.insetGrouped(
               children: [
                 CupertinoListTile(

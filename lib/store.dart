@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'net/agent_client.dart';
 import 'net/android_tv.dart';
 import 'net/certificate.dart';
 import 'net/govee.dart';
@@ -15,6 +16,10 @@ import 'net/wol.dart';
 class HomeStore extends ChangeNotifier {
   List<Room> rooms = [];
   List<Device> devices = [];
+  List<Profile> profiles = [];
+  String? currentProfileId;
+  final Map<String, List<PcDisplay>> displays = {};
+  final Map<String, String> agentErrors = {};
   final Map<String, OnlineStatus> status = {};
   final Map<String, GoveeState> lights = {};
   final Map<String, TvState> tvs = {};
@@ -23,7 +28,8 @@ class HomeStore extends ChangeNotifier {
   Timer? _timer;
   bool loaded = false;
 
-  static const _kHome = 'home.v1';
+  static const _kHome = 'home.v2';
+  static const _kProfile = 'profile.current';
   static const _kIdentity = 'atv.identity.v1';
 
   Future<void> load() async {
@@ -33,11 +39,17 @@ class HomeStore extends ChangeNotifier {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       rooms = (j['rooms'] as List).map((e) => Room.fromJson(e)).toList();
       devices = (j['devices'] as List).map((e) => Device.fromJson(e)).toList();
+      profiles = (j['profiles'] as List? ?? [])
+          .map((e) => Profile.fromJson(e))
+          .toList();
     } else {
       final d = defaultHome();
       rooms = d.$1;
       devices = d.$2;
     }
+    if (profiles.isEmpty) profiles = defaultProfiles();
+    currentProfileId = prefs.getString(_kProfile);
+    if (profile == null) currentProfileId = null;
     final id = prefs.getString(_kIdentity);
     if (id != null) {
       try {
@@ -79,6 +91,38 @@ class HomeStore extends ChangeNotifier {
     super.dispose();
   }
 
+  // ---------- Comptes ----------
+
+  Profile? get profile =>
+      profiles.where((p) => p.id == currentProfileId).firstOrNull;
+
+  /// Appareils affichés dans la barre du bas du compte actuel.
+  List<Device> get tabDevices => [
+    for (final id in profile?.tabs ?? const <String>[]) ?device(id),
+  ];
+
+  Future<void> selectProfile(String? id) async {
+    currentProfileId = id;
+    final prefs = await SharedPreferences.getInstance();
+    if (id == null) {
+      await prefs.remove(_kProfile);
+    } else {
+      await prefs.setString(_kProfile, id);
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggleTab(Device d) async {
+    final p = profile;
+    if (p == null) return;
+    if (p.tabs.contains(d.id)) {
+      p.tabs.remove(d.id);
+    } else if (p.tabs.length < 4) {
+      p.tabs.add(d.id);
+    }
+    await save();
+  }
+
   // ---------- Pièces et appareils ----------
 
   Room? room(String id) => rooms.where((r) => r.id == id).firstOrNull;
@@ -116,6 +160,9 @@ class HomeStore extends ChangeNotifier {
 
   Future<void> removeDevice(Device d) async {
     devices.remove(d);
+    for (final p in profiles) {
+      p.tabs.remove(d.id);
+    }
     await _remotes.remove(d.id)?.disconnect();
     await save();
   }
@@ -156,8 +203,17 @@ class HomeStore extends ChangeNotifier {
         status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
       case DeviceKind.computer:
         // Ports courants Windows (SMB, RPC, RDP) et Mac (SSH, partage d'écran).
-        final ok = await isReachable(d.ip, [445, 135, 3389, 22, 5900, 548]);
+        final ok = await isReachable(d.ip, [
+          kAgentPort,
+          445,
+          135,
+          3389,
+          22,
+          5900,
+          548,
+        ]);
         status[d.id] = ok ? OnlineStatus.online : OnlineStatus.offline;
+        if (ok && hasAgent(d)) await loadDisplays(d);
     }
     notifyListeners();
   }
@@ -197,6 +253,73 @@ class HomeStore extends ChangeNotifier {
 
   Future<void> wake(Device d) =>
       wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);
+
+  bool hasAgent(Device d) =>
+      d.kind == DeviceKind.computer &&
+      d.ip.isNotEmpty &&
+      d.agentToken.isNotEmpty;
+
+  AgentClient agent(Device d) {
+    if (!hasAgent(d)) throw AgentException('Agent non configuré sur ${d.name}');
+    return AgentClient(d.ip, d.agentToken);
+  }
+
+  Future<void> loadDisplays(Device pc) async {
+    try {
+      displays[pc.id] = await agent(pc).displays();
+      agentErrors.remove(pc.id);
+    } catch (e) {
+      agentErrors[pc.id] = '$e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> setDisplay(Device pc, String displayId, bool on) async {
+    await agent(pc).setDisplay(displayId, on);
+    await Future.delayed(const Duration(milliseconds: 800));
+    await loadDisplays(pc);
+  }
+
+  Future<void> setDisplayMode(
+    Device pc,
+    String displayId,
+    (int, int, int) mode,
+  ) async {
+    await agent(pc).setMode(displayId, mode.$1, mode.$2, mode.$3);
+    await loadDisplays(pc);
+  }
+
+  Future<void> pcPower(Device pc, String action) => agent(pc).power(action);
+
+  /// Affiche (ou retire) le PC sur une TV branchée en HDMI, sans toucher au câble :
+  /// l'écran TV est activé/désactivé côté Windows et la TV bascule d'entrée.
+  Future<void> setTvShowsPc(Device tv, bool on) async {
+    final pc = device(tv.pcId);
+    if (pc == null || tv.pcDisplayId.isEmpty) {
+      throw AgentException('Choisis d\'abord quel écran du PC est cette TV');
+    }
+    await setDisplay(pc, tv.pcDisplayId, on);
+    if (tv.ip.isEmpty) return;
+    try {
+      if (on && tv.pcHdmiInput > 0) {
+        await tvKey(
+          tv,
+          [TvKey.hdmi1, TvKey.hdmi2, TvKey.hdmi3, TvKey.hdmi4][tv.pcHdmiInput -
+              1],
+        );
+      } else if (!on) {
+        await tvKey(tv, TvKey.home);
+      }
+    } catch (_) {
+      // TV non associée : l'écran du PC a quand même changé
+    }
+  }
+
+  bool? tvShowsPc(Device tv) {
+    final list = displays[tv.pcId];
+    if (list == null) return null;
+    return list.where((d) => d.id == tv.pcDisplayId).firstOrNull?.active;
+  }
 
   // ---------- Télévisions ----------
 

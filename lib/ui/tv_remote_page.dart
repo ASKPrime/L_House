@@ -41,7 +41,12 @@ class _TvRemotePageState extends State<TvRemotePage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _connect());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _connect();
+      final d = device;
+      final pc = d == null ? null : store.device(d.pcId);
+      if (pc != null && store.hasAgent(pc)) store.loadDisplays(pc);
+    });
   }
 
   Future<void> _connect() async {
@@ -231,6 +236,11 @@ class _TvRemotePageState extends State<TvRemotePage> {
             onPressed: action,
             child: Text(label),
           ),
+          if (device != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: _PcSwitch(tv: device!),
+            ),
         ],
       ),
     );
@@ -268,6 +278,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
             ),
           ],
         ),
+        _PcSwitch(tv: d),
         const SizedBox(height: 18),
         Center(child: _DPad(onKey: _press)),
         const SizedBox(height: 26),
@@ -601,6 +612,63 @@ class _CodeDialogState extends State<_CodeDialog> {
           child: const Text('Valider'),
         ),
       ],
+    );
+  }
+}
+
+/// « PC fixe sur la TV » : active ou coupe la sortie du PC vers cette TV.
+class _PcSwitch extends StatelessWidget {
+  final Device tv;
+  const _PcSwitch({required this.tv});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    final pc = s.device(tv.pcId);
+    if (pc == null || tv.pcDisplayId.isEmpty || !s.hasAgent(pc)) {
+      return const SizedBox.shrink();
+    }
+    final on = s.tvShowsPc(tv);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: _key,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              CupertinoIcons.desktopcomputer,
+              color: CupertinoColors.white,
+              size: 22,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '${pc.name} sur la TV',
+                style: const TextStyle(
+                  color: CupertinoColors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (on == null)
+              const CupertinoActivityIndicator()
+            else
+              CupertinoSwitch(
+                value: on,
+                activeTrackColor: CupertinoColors.activeGreen,
+                onChanged: (v) {
+                  HapticFeedback.lightImpact();
+                  guard(context, () => s.setTvShowsPc(tv, v));
+                },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

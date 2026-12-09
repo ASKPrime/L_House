@@ -62,7 +62,7 @@ class _LightPageState extends State<LightPage> {
     final brightness = _dragBrightness ?? l.brightness.toDouble();
 
     return CupertinoPageScaffold(
-      backgroundColor: CupertinoColors.systemGroupedBackground,
+      backgroundColor: CupertinoColors.black,
       navigationBar: CupertinoNavigationBar(
         middle: Text(d.name),
         trailing: CupertinoButton(

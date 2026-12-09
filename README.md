@@ -2,7 +2,24 @@
 
 Application native (Flutter) pour piloter toute la maison depuis Windows, macOS, iPhone et Android, avec une interface inspirée des apps Apple.
 
-## Étape 1 (cette version)
+## Nouveautés 0.2
+
+- **Comptes** : Alexis, Melanie, Solenne, Maman, Vivien. Choix « Qui es-tu ? » au premier lancement, changement depuis l'avatar de l'onglet Maison.
+- **Barre du bas propre à chaque compte** : ses appareils principaux (Alexis : PC fixe, MacBook, TV) + l'onglet Maison. Modifiable dans la fiche de chaque appareil (« Dans la barre de … », 4 au maximum).
+- **Fond noir**, interface épurée.
+- **Agent Windows** (`agent/`, fichier `MaisonAgent.exe`) : liste des écrans du PC, activer/désactiver chaque écran, changer la résolution, verrouiller, veille, redémarrer, éteindre.
+- **TV branchée au PC** : interrupteur « PC fixe sur la TV » qui active ou coupe l'écran TV côté Windows (et bascule la TV sur la bonne entrée HDMI) sans débrancher le câble.
+
+### Installer l'agent sur le PC fixe
+
+1. Télécharger `MaisonAgent` (onglet Actions → dernier passage → Artifacts) et placer `MaisonAgent.exe` dans un dossier fixe, par exemple `C:\Maison\`.
+2. Ouvrir un terminal **en administrateur** dans ce dossier et lancer `MaisonAgent.exe --install` : démarrage automatique à l'ouverture de session et règle de pare-feu (réseau privé, port 47800).
+3. Noter le **code** affiché, puis dans l'app : PC fixe → ⋯ → Adresse IP + Code.
+4. Dans la fiche de la TV : « Ordinateur » = PC fixe, « Écran du PC » = la TV, et l'entrée HDMI.
+
+Désinstaller : `MaisonAgent.exe --uninstall`.
+
+## Étape 1
 
 - **Accueil, Pièces, TV, Éclairage, Ordinateurs, Réglages**, en style iOS (Cupertino).
 - **Télévisions Google TV / Android TV** (TCL, boîtier Earda, décodeur Bbox TV) : télécommande complète via le protocole *Android TV Remote v2* (le même que l'app Google TV) : pavé directionnel, OK, retour, accueil, volume, muet, chaînes, sources HDMI, lecture/pause, lancement de Netflix, YouTube, Prime Video, Disney+, Spotify. Appairage une seule fois avec le code affiché sur la TV. Découverte automatique des TV (Bonjour/mDNS).

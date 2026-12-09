@@ -6,6 +6,7 @@ import '../store.dart';
 import 'add_device.dart';
 import 'common.dart';
 import 'device_edit_page.dart';
+import 'profile_page.dart';
 
 Future<void> addRoomDialog(BuildContext context, {Room? editing}) async {
   final ctrl = TextEditingController(text: editing?.name ?? '');
@@ -94,6 +95,26 @@ class SettingsPage extends StatelessWidget {
         SliverToBoxAdapter(
           child: Column(
             children: [
+              if (s.profile != null)
+                CupertinoListSection.insetGrouped(
+                  header: const Text('COMPTE'),
+                  children: [
+                    CupertinoListTile(
+                      leading: Avatar(profile: s.profile!, size: 30),
+                      leadingSize: 30,
+                      title: Text(s.profile!.name),
+                      additionalInfo: const Text('Changer'),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: () =>
+                          Navigator.of(context, rootNavigator: true).push(
+                            CupertinoPageRoute(
+                              fullscreenDialog: true,
+                              builder: (_) => const ProfilePickerPage(),
+                            ),
+                          ),
+                    ),
+                  ],
+                ),
               CupertinoListSection.insetGrouped(
                 header: const Text('PIÈCES'),
                 children: [

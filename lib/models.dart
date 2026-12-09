@@ -32,6 +32,10 @@ class Device {
   String model; // texte libre (« TCL 55" P8K », « Govee H6199 »…)
   bool favorite;
   bool paired; // TV : appairage Android TV Remote fait
+  String agentToken; // ordinateur : code de l'agent Maison
+  String pcId; // TV : ordinateur branché en HDMI
+  String pcDisplayId; // TV : identifiant de cet écran côté PC
+  int pcHdmiInput; // TV : entrée HDMI du PC (0 = inconnue)
 
   Device({
     required this.id,
@@ -43,6 +47,10 @@ class Device {
     this.model = '',
     this.favorite = false,
     this.paired = false,
+    this.agentToken = '',
+    this.pcId = '',
+    this.pcDisplayId = '',
+    this.pcHdmiInput = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -70,52 +78,109 @@ class Device {
   );
 }
 
+/// Compte d'un membre de la famille : ses appareils principaux s'affichent
+/// dans la barre du bas.
+class Profile {
+  final String id;
+  String name;
+  int color; // ARGB
+  List<String> tabs; // identifiants d'appareils, 4 au maximum
+
+  Profile({
+    required this.id,
+    required this.name,
+    required this.color,
+    List<String>? tabs,
+  }) : tabs = tabs ?? [];
+
+  String get initial =>
+      name.isEmpty ? '?' : name.characters.first.toUpperCase();
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    'tabs': tabs,
+  };
+  factory Profile.fromJson(Map<String, dynamic> j) => Profile(
+    id: j['id'],
+    name: j['name'],
+    color: j['color'],
+    tabs: List<String>.from(j['tabs'] ?? []),
+  );
+}
+
+extension on String {
+  Iterable<String> get characters => runes.map(String.fromCharCode);
+}
+
+List<Profile> defaultProfiles() => [
+  Profile(
+    id: 'alexis',
+    name: 'Alexis',
+    color: 0xFF0A84FF,
+    tabs: ['pc-fixe', 'macbook', 'tv-tcl'],
+  ),
+  Profile(
+    id: 'melanie',
+    name: 'Melanie',
+    color: 0xFFFF375F,
+    tabs: ['tv-chambre-2', 'tv-salon'],
+  ),
+  Profile(
+    id: 'solenne',
+    name: 'Solenne',
+    color: 0xFFBF5AF2,
+    tabs: ['tv-chambre-2', 'tv-salon'],
+  ),
+  Profile(id: 'maman', name: 'Maman', color: 0xFF30D158, tabs: ['tv-salon']),
+  Profile(id: 'vivien', name: 'Vivien', color: 0xFFFF9F0A, tabs: ['tv-salon']),
+];
+
 /// Maison de départ, d'après l'inventaire du réseau (modifiable dans Réglages).
 (List<Room>, List<Device>) defaultHome() {
   final rooms = [
-    Room(id: 'chambre-alex', name: 'Ma chambre', icon: 'bed'),
-    Room(id: 'chambre-soeur', name: 'Chambre de ma sœur', icon: 'bed'),
+    Room(id: 'chambre-alexis', name: 'Chambre d\'Alexis', icon: 'bed'),
+    Room(id: 'chambre-2', name: 'Chambre 2', icon: 'bed'),
     Room(id: 'salon', name: 'Salon', icon: 'sofa'),
   ];
   final devices = [
     Device(
+      id: 'pc-fixe',
+      name: 'PC fixe',
+      kind: DeviceKind.computer,
+      roomId: 'chambre-alexis',
+      model: 'Windows · DESKTOP-V92UFUO',
+    ),
+    Device(
+      id: 'macbook',
+      name: 'MacBook',
+      kind: DeviceKind.computer,
+      roomId: 'chambre-alexis',
+      model: 'macOS · MBP-de-Alexis',
+    ),
+    Device(
       id: 'tv-tcl',
-      name: 'TV TCL',
+      name: 'TV',
       kind: DeviceKind.tv,
-      roomId: 'chambre-alex',
+      roomId: 'chambre-alexis',
       ip: '192.168.1.170',
       model: 'TCL 55" P8K · Google TV',
-      favorite: true,
+      pcId: 'pc-fixe',
     ),
     Device(
       id: 'led-govee',
       name: 'LED de la TV',
       kind: DeviceKind.light,
-      roomId: 'chambre-alex',
+      roomId: 'chambre-alexis',
       ip: '192.168.1.72',
       model: 'Govee',
-      favorite: true,
     ),
     Device(
-      id: 'pc-fixe',
-      name: 'PC fixe',
-      kind: DeviceKind.computer,
-      roomId: 'chambre-alex',
-      model: 'Windows · DESKTOP-V92UFUO',
-      favorite: true,
-    ),
-    Device(
-      id: 'macbook',
-      name: 'MacBook Pro',
-      kind: DeviceKind.computer,
-      roomId: 'chambre-alex',
-      model: 'macOS · MBP-de-Alexis',
-    ),
-    Device(
-      id: 'tv-soeur',
-      name: 'TV de ma sœur',
+      id: 'tv-chambre-2',
+      name: 'TV chambre 2',
       kind: DeviceKind.tv,
-      roomId: 'chambre-soeur',
+      roomId: 'chambre-2',
       model: 'Boîtier Android TV Earda',
     ),
     Device(
@@ -125,7 +190,6 @@ class Device {
       roomId: 'salon',
       ip: '192.168.1.62',
       model: 'Décodeur Bbox TV (Android TV)',
-      favorite: true,
     ),
   ];
   return (rooms, devices);
