@@ -522,6 +522,11 @@ class HomeStore extends ChangeNotifier {
 
   Future<void> tvKey(Device d, int key) async {
     final r = _remotes[d.id];
+    // TV en veille : la touche Marche la réveille (Wake-on-LAN + réessais).
+    if (key == TvKey.power && (r == null || !r.isConnected)) {
+      if (!await powerOnTv(d)) throw TvException('Appairage nécessaire');
+      return;
+    }
     if (r == null || !r.isConnected) {
       if (!await connectTv(d)) throw TvException('Appairage nécessaire');
     }
