@@ -9,6 +9,7 @@ import '../store.dart';
 import 'common.dart';
 import 'profile_page.dart';
 import 'device_edit_page.dart';
+import 'device_screens.dart';
 import 'live_screen.dart';
 import 'remote_desktop_page.dart';
 
@@ -125,13 +126,7 @@ class _ComputerPageState extends State<ComputerPage> {
                     children: [
                       const SizedBox(height: 16),
                       isMac
-                          ? Icon(
-                              CupertinoIcons.device_laptop,
-                              size: 64,
-                              color: online
-                                  ? CupertinoColors.white
-                                  : const Color(0xFF3A3A3C),
-                            )
+                          ? LaptopScreen(on: online, label: d.name)
                           : _MonitorsHero(
                               pc: d,
                               displays: online ? displays : null,

@@ -9,6 +9,7 @@ import 'common.dart';
 import 'profile_page.dart';
 import 'theme.dart';
 import 'device_edit_page.dart';
+import 'device_screens.dart';
 
 const _bg = kBase;
 const _key = Color(0x1FFFFFFF);
@@ -284,6 +285,8 @@ class _TvRemotePageState extends State<TvRemotePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
       children: [
+        TvScreen(tv: d, on: phase == _Phase.connected && tv.isOn != false),
+        const SizedBox(height: 18),
         ?banner,
         Row(
           children: [
