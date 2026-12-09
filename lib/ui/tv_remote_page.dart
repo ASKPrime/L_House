@@ -77,6 +77,25 @@ class _TvRemotePageState extends State<TvRemotePage> {
     }
   }
 
+  Future<void> _powerOn() async {
+    final d = device;
+    if (d == null || busy) return;
+    setState(() => busy = true);
+    try {
+      final ok = await store.powerOnTv(d);
+      if (!mounted) return;
+      setState(() => phase = ok ? _Phase.connected : _Phase.needsPairing);
+    } catch (e) {
+      if (mounted) {
+        final msg = e is TvException ? e.message : '$e';
+        setState(() => error = msg);
+        showMessage(context, 'Allumage impossible', msg);
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _pair() async {
     final d = device!;
     setState(() => busy = true);
@@ -114,7 +133,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
       case _Phase.needsPairing:
         if (!busy) _pair();
       case _Phase.offline:
-        _connect();
+        _powerOn();
       case _Phase.noIp:
         openEditor(context, device!);
       case _Phase.idle || _Phase.connecting:
@@ -156,10 +175,10 @@ class _TvRemotePageState extends State<TvRemotePage> {
         busy ? null : _pair,
       ),
       _Phase.offline => (
-        'TV injoignable',
-        'Éteinte ou sur un autre réseau.',
-        'Réessayer',
-        _connect,
+        'TV en veille',
+        busy ? 'Allumage en cours…' : 'Ou sur un autre réseau.',
+        busy ? null : 'Allumer',
+        busy ? null : _powerOn,
       ),
       _Phase.noIp => (
         'Adresse IP manquante',

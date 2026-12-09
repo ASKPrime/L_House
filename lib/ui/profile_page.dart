@@ -43,9 +43,10 @@ class ProfilePickerPage extends StatelessWidget {
                         onTap: () {
                           haptic();
                           s.selectProfile(p.id);
-                          if (Navigator.of(context).canPop()) {
-                            Navigator.of(context).pop();
-                          }
+                          Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).popUntil((r) => r.isFirst);
                         },
                         child: SizedBox(
                           width: 88,

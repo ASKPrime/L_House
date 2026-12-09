@@ -19,7 +19,8 @@ class HomePage extends StatelessWidget {
     return LargeTitlePage(
       title: 'Maison',
       onRefresh: s.refreshAll,
-      leading: p == null
+      // Pile ouverte depuis la page des comptes : bouton retour standard.
+      leading: p == null || ModalRoute.of(context)?.canPop == true
           ? null
           : GestureDetector(
               onTap: () => Navigator.of(context, rootNavigator: true).push(

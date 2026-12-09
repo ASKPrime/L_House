@@ -293,8 +293,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
               header: const Text('RÉSEAU'),
               footer: Text(switch (d.kind) {
                 DeviceKind.computer => 'L\'adresse MAC sert à allumer l\'ordinateur à distance. Windows : ipconfig /all (« Adresse physique » de la carte Ethernet).',
-                DeviceKind.tv =>
-                  'Changer l\'IP demandera d\'associer la TV à nouveau.',
+                DeviceKind.tv => 'L\'adresse MAC permet d\'allumer la TV depuis la veille (TV : Paramètres › Système › À propos › État du réseau, ou page de la Bbox). Changer l\'IP demandera d\'associer la TV à nouveau.',
                 DeviceKind.light => 'Visible dans l\'app Govee Home ou sur la page de ta Bbox (appareils connectés).',
               }),
               children: [

@@ -375,6 +375,34 @@ class HomeStore extends ChangeNotifier {
 
   AndroidTvRemote? remote(Device d) => _remotes[d.id];
 
+  /// Allume une TV en veille : réveil réseau (Wake-on-LAN/Wi-Fi) si l'adresse
+  /// MAC est connue, puis connexion et touche Marche si l'écran est éteint.
+  Future<bool> powerOnTv(Device d) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    var tries = 0;
+    while (DateTime.now().isBefore(deadline)) {
+      if (d.mac.isNotEmpty && tries % 3 == 0) {
+        try {
+          await wake(d);
+        } catch (_) {}
+      }
+      tries++;
+      try {
+        if (!await connectTv(d)) return false; // association nécessaire
+        await Future.delayed(const Duration(milliseconds: 1200));
+        if (tvState(d).isOn != true) _remotes[d.id]?.sendKey(TvKey.power);
+        return true;
+      } catch (_) {
+        await Future.delayed(const Duration(seconds: 2));
+      }
+    }
+    throw TvException(
+      d.mac.isEmpty
+          ? 'TV injoignable. Ajoute son adresse MAC pour l\'allumer depuis la veille.'
+          : 'La TV ne répond pas. Active la veille réseau dans ses paramètres.',
+    );
+  }
+
   Future<void> tvKey(Device d, int key) async {
     final r = _remotes[d.id];
     if (r == null || !r.isConnected) {

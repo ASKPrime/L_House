@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -41,6 +43,19 @@ class MaisonApp extends StatelessWidget {
         scaffoldBackgroundColor: Color(0xFF0D0D10),
         barBackgroundColor: Color(0xB32C2C30),
       ),
+      // Sur Mac, l'app passe sous la barre de titre transparente : on garde
+      // de la place pour les boutons rouge/orange/vert.
+      builder: (context, child) {
+        if (!Platform.isMacOS) return child!;
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            padding: mq.padding.copyWith(top: mq.padding.top + 28),
+            viewPadding: mq.viewPadding.copyWith(top: mq.viewPadding.top + 28),
+          ),
+          child: child!,
+        );
+      },
       home: const Root(),
     );
   }
