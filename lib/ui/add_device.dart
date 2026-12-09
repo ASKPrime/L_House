@@ -81,7 +81,9 @@ class _SearchPageState extends State<_SearchPage> {
           children: [
             CupertinoListSection.insetGrouped(
               backgroundColor: const Color(0x00000000),
-              header: Text('$what trouvées'.toUpperCase()),
+              header: Text(
+                '${what[0].toUpperCase()}${what.substring(1)} trouvées',
+              ),
               footer: Text(
                 widget.kind == DeviceKind.tv
                     ? 'La TV doit être allumée (ou en veille réseau).'

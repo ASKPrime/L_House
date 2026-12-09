@@ -102,7 +102,7 @@ class SettingsPage extends StatelessWidget {
               if (s.profile != null)
                 CupertinoListSection.insetGrouped(
                   backgroundColor: const Color(0x00000000),
-                  header: const Text('COMPTE'),
+                  header: const Text('Compte'),
                   children: [
                     CupertinoListTile(
                       leading: Avatar(profile: s.profile!, size: 30),
@@ -122,7 +122,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               CupertinoListSection.insetGrouped(
                 backgroundColor: const Color(0x00000000),
-                header: const Text('PIÈCES'),
+                header: const Text('Pièces'),
                 children: [
                   for (final r in s.rooms)
                     CupertinoListTile(
@@ -159,9 +159,9 @@ class SettingsPage extends StatelessWidget {
                 CupertinoListSection.insetGrouped(
                   backgroundColor: const Color(0x00000000),
                   header: Text(switch (k) {
-                    DeviceKind.tv => 'TÉLÉVISIONS',
-                    DeviceKind.light => 'ÉCLAIRAGE',
-                    DeviceKind.computer => 'ORDINATEURS',
+                    DeviceKind.tv => 'Télévisions',
+                    DeviceKind.light => 'Éclairage',
+                    DeviceKind.computer => 'Ordinateurs',
                   }),
                   children: [
                     for (final d in s.ofKind(k))
@@ -194,7 +194,7 @@ class SettingsPage extends StatelessWidget {
               if (localAgentCode() case final code?)
                 CupertinoListSection.insetGrouped(
                   backgroundColor: const Color(0x00000000),
-                  header: Text(Platform.isMacOS ? 'CE MAC' : 'CE PC'),
+                  header: Text(Platform.isMacOS ? 'Ce Mac' : 'Ce PC'),
                   footer: const Text(
                     'Saisis ce code sur tes autres appareils (menu ⋯ de l\'appareil › Code agent) pour le piloter à distance.',
                   ),
@@ -209,7 +209,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               CupertinoListSection.insetGrouped(
                 backgroundColor: const Color(0x00000000),
-                header: const Text('À PROPOS'),
+                header: const Text('À propos'),
                 footer: const Text(
                   'Tout fonctionne en local, sur le Wi-Fi de la maison. Aucun compte ni serveur externe.',
                 ),

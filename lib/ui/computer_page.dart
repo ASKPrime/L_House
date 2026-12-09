@@ -158,9 +158,14 @@ class _ComputerPageState extends State<ComputerPage> {
                               ),
                             ),
                           ),
+                        if (!isMac)
+                          CupertinoListSection.insetGrouped(
+                            backgroundColor: const Color(0x00000000),
+                            children: [_GameModeRow(pc: d)],
+                          ),
                         CupertinoListSection.insetGrouped(
                           backgroundColor: const Color(0x00000000),
-                          header: const Text('ÉCRANS'),
+                          header: const Text('Écrans'),
                           footer: Text(
                             isMac
                                 ? 'Touche un écran pour changer sa résolution.'
@@ -171,7 +176,6 @@ class _ComputerPageState extends State<ComputerPage> {
                             ),
                           ),
                           children: [
-                            if (!isMac) _GameModeRow(pc: d),
                             for (final disp
                                 in (agent && online && displays != null)
                                     ? displays
@@ -542,7 +546,7 @@ class _Header extends StatelessWidget {
   const _Header(this.text);
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 18, 20, 10),
+    padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
     child: Text(
       text,
       style: const TextStyle(

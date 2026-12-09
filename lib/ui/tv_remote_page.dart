@@ -386,7 +386,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
           ],
         ),
         const SizedBox(height: 26),
-        const _Label('SOURCE'),
+        const _Label('Source'),
         const SizedBox(height: 10),
         Row(
           children: [
@@ -407,7 +407,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
         const SizedBox(height: 8),
         _Pill(label: 'Choisir sur la TV', onTap: () => _press(TvKey.tvInput)),
         const SizedBox(height: 26),
-        const _Label('APPLICATIONS'),
+        const _Label('Applications'),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -506,11 +506,11 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
+    // Même style que les titres de section des autres pages.
     style: const TextStyle(
-      color: Color(0xFF8E8E93),
-      fontSize: 12,
-      letterSpacing: 0.6,
-      fontWeight: FontWeight.w600,
+      color: CupertinoColors.white,
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
     ),
   );
 }

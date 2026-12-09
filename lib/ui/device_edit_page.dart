@@ -149,7 +149,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     final disp = list?.where((x) => x.id == pcDisplayId).firstOrNull;
     return CupertinoFormSection.insetGrouped(
       backgroundColor: const Color(0x00000000),
-      header: const Text('BRANCHÉE À UN PC'),
+      header: const Text('Branchée à un PC'),
       footer: const Text(
         'Permet d\'afficher ou non le PC sur cette TV sans débrancher le câble HDMI.',
       ),
@@ -273,7 +273,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
           children: [
             CupertinoFormSection.insetGrouped(
               backgroundColor: const Color(0x00000000),
-              header: const Text('APPAREIL'),
+              header: const Text('Appareil'),
               children: [
                 CupertinoTextFormFieldRow(
                   controller: name,
@@ -304,7 +304,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
             ),
             CupertinoFormSection.insetGrouped(
               backgroundColor: const Color(0x00000000),
-              header: const Text('RÉSEAU'),
+              header: const Text('Réseau'),
               footer: Text(switch (d.kind) {
                 DeviceKind.computer => 'L\'adresse MAC sert à allumer l\'ordinateur à distance. Windows : ipconfig /all (« Adresse physique » de la carte Ethernet).',
                 DeviceKind.tv => 'L\'adresse MAC permet d\'allumer la TV depuis la veille (TV : Paramètres › Système › À propos › État du réseau, ou page de la Bbox). Changer l\'IP demandera d\'associer la TV à nouveau.',
@@ -332,7 +332,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
             if (d.kind == DeviceKind.computer)
               CupertinoFormSection.insetGrouped(
                 backgroundColor: const Color(0x00000000),
-                header: const Text('AGENT MAISON'),
+                header: const Text('Agent L House'),
                 footer: const Text(
                   'Code affiché par MaisonAgent.exe sur le PC (écrans, résolution, extinction).',
                 ),
