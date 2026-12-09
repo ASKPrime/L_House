@@ -158,30 +158,6 @@ class _ComputerPageState extends State<ComputerPage> {
                               ),
                             ),
                           ),
-                        if (!isMac) ...[
-                          const _Header('Modes'),
-                          _Pad(
-                            Row(
-                              children: [
-                                _ModeCard(
-                                  pc: d,
-                                  mode: 'desk',
-                                  icon: CupertinoIcons.desktopcomputer,
-                                  label: 'Bureau',
-                                  detail: 'Les deux écrans',
-                                ),
-                                const SizedBox(width: 12),
-                                _ModeCard(
-                                  pc: d,
-                                  mode: 'gaming',
-                                  icon: CupertinoIcons.gamecontroller_fill,
-                                  label: 'Night gaming',
-                                  detail: '27" + TV console',
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                         CupertinoListSection.insetGrouped(
                           backgroundColor: const Color(0x00000000),
                           header: const Text('ÉCRANS'),
@@ -195,6 +171,7 @@ class _ComputerPageState extends State<ComputerPage> {
                             ),
                           ),
                           children: [
+                            if (!isMac) _GameModeRow(pc: d),
                             for (final disp
                                 in (agent && online && displays != null)
                                     ? displays
@@ -727,93 +704,64 @@ class _AgentSetup extends StatelessWidget {
   }
 }
 
-/// Carte d'un mode du PC (Bureau, Night gaming) : un appui applique tout.
-class _ModeCard extends StatefulWidget {
+/// Mode jeu : seul le 27" reste allumé, la TV s'allume sur la console.
+/// Désactivé : retour au bureau (les deux écrans).
+class _GameModeRow extends StatefulWidget {
   final Device pc;
-  final String mode;
-  final IconData icon;
-  final String label;
-  final String detail;
-  const _ModeCard({
-    required this.pc,
-    required this.mode,
-    required this.icon,
-    required this.label,
-    required this.detail,
-  });
+  const _GameModeRow({required this.pc});
 
   @override
-  State<_ModeCard> createState() => _ModeCardState();
+  State<_GameModeRow> createState() => _GameModeRowState();
 }
 
-class _ModeCardState extends State<_ModeCard> {
+class _GameModeRowState extends State<_GameModeRow> {
   bool busy = false;
+  bool? wanted;
 
-  Future<void> _run() async {
+  Future<void> _set(bool on) async {
     if (busy) return;
     haptic();
     final s = context.read<HomeStore>();
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      wanted = on;
+    });
     try {
-      await s.applyPcMode(widget.pc, widget.mode);
+      await s.applyPcMode(widget.pc, on ? 'gaming' : 'desk');
     } catch (e) {
-      if (mounted) await showMessage(context, widget.label, '$e');
+      if (mounted) await showMessage(context, 'Mode jeu', '$e');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() {
+          busy = false;
+          wanted = null;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<HomeStore>();
-    final active = s.currentPcMode(widget.pc) == widget.mode;
-    final fg = active ? CupertinoColors.black : CupertinoColors.white;
-    return Expanded(
-      child: GestureDetector(
-        onTap: _run,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
-          padding: const EdgeInsets.fromLTRB(16, 16, 12, 14),
-          decoration: BoxDecoration(
-            color: active ? CupertinoColors.white : _card,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 26,
-                child: busy
-                    ? CupertinoActivityIndicator(
-                        color: active ? CupertinoColors.black : null,
-                      )
-                    : Icon(widget.icon, color: fg, size: 24),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                widget.detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: active ? const Color(0xFF636366) : _grey,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
+    final on = wanted ?? s.currentPcMode(widget.pc) == 'gaming';
+    return CupertinoListTile(
+      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+      leading: Icon(
+        CupertinoIcons.gamecontroller_fill,
+        color: on ? CupertinoColors.white : const Color(0xFF636366),
       ),
+      title: const Text('Mode jeu'),
+      subtitle: Text(
+        busy ? 'Réglage en cours…' : '27" seul · TV sur la console',
+      ),
+      onTap: () => _set(!on),
+      trailing: busy
+          ? const CupertinoActivityIndicator()
+          : CupertinoSwitch(
+              value: on,
+              activeTrackColor: CupertinoColors.activeGreen,
+              onChanged: _set,
+            ),
     );
   }
 }
