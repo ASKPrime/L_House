@@ -194,9 +194,9 @@ class SettingsPage extends StatelessWidget {
               if (localAgentCode() case final code?)
                 CupertinoListSection.insetGrouped(
                   backgroundColor: const Color(0x00000000),
-                  header: const Text('CE PC'),
+                  header: Text(Platform.isMacOS ? 'CE MAC' : 'CE PC'),
                   footer: const Text(
-                    'Saisis ce code sur le Mac ou l\'iPhone (PC fixe › Modifier › Code agent) pour piloter ce PC à distance.',
+                    'Saisis ce code sur tes autres appareils (menu ⋯ de l\'appareil › Code agent) pour le piloter à distance.',
                   ),
                   children: [
                     CupertinoListTile(
@@ -228,11 +228,19 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-/// Sur le PC Windows où l'agent est installé : le code qu'il a généré.
+/// Sur le PC ou le Mac où l'agent est installé : le code qu'il a généré.
 String? localAgentCode() {
-  if (!Platform.isWindows) return null;
+  final String path;
+  if (Platform.isWindows) {
+    path = '${Platform.environment['APPDATA']}\\Maison\\agent.json';
+  } else if (Platform.isMacOS) {
+    path =
+        '${Platform.environment['HOME']}/Library/Application Support/L House/agent.json';
+  } else {
+    return null;
+  }
   try {
-    final f = File('${Platform.environment['APPDATA']}\\Maison\\agent.json');
+    final f = File(path);
     return (jsonDecode(f.readAsStringSync()) as Map)['token'] as String?;
   } catch (_) {
     return null;

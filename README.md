@@ -17,6 +17,10 @@ Application native (Flutter) pour piloter toute la maison depuis Windows, macOS,
 - **Agent Windows** (`agent/`, fichier `MaisonAgent.exe`) : liste des écrans du PC, activer/désactiver chaque écran, changer la résolution, verrouiller, veille, redémarrer, éteindre.
 - **TV branchée au PC** : interrupteur « PC fixe sur la TV » qui active ou coupe l'écran TV côté Windows (et bascule la TV sur la bonne entrée HDMI) sans débrancher le câble.
 
+### Agent du MacBook
+
+Double-clic sur `Installer l'agent sur le Mac.command` : compile l'agent, le lance à chaque session et affiche le code. Une seule fois, autoriser « L House Agent » dans Réglages Système › Confidentialité et sécurité › **Enregistrement de l'écran** et **Accessibilité**. macOS ne permet pas d'éteindre un écran : résolution, image en direct, souris/clavier et alimentation seulement.
+
 ### Agent du PC fixe
 
 Il est inclus dans l'installateur Windows (démarrage automatique, pare-feu réseau privé, port 47800). Le **code** à saisir sur les autres appareils s'affiche dans L House sur le PC : Réglages → CE PC. Dans la fiche de la TV : « Ordinateur » = PC fixe, « Écran du PC » = la TV, et l'entrée HDMI.

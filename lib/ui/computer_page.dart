@@ -125,7 +125,10 @@ class _ComputerPageState extends State<ComputerPage> {
                   SliverList.list(
                     children: [
                       const SizedBox(height: 16),
-                      isMac
+                      isMac &&
+                              !(online &&
+                                  agent &&
+                                  (displays ?? const []).any((x) => x.active))
                           ? LaptopScreen(on: online, label: d.name)
                           : _MonitorsHero(
                               pc: d,
@@ -145,7 +148,7 @@ class _ComputerPageState extends State<ComputerPage> {
                         ],
                       ),
                       const SizedBox(height: 24),
-                      if (!isMac) ...[
+                      ...[
                         if (agentError != null && agent && online)
                           _Pad(
                             Text(
@@ -158,8 +161,10 @@ class _ComputerPageState extends State<ComputerPage> {
                         CupertinoListSection.insetGrouped(
                           backgroundColor: const Color(0x00000000),
                           header: const Text('ÉCRANS'),
-                          footer: const Text(
-                            'Touche un écran allumé pour changer sa résolution.',
+                          footer: Text(
+                            isMac
+                                ? 'Touche un écran pour changer sa résolution.'
+                                : 'Touche un écran allumé pour changer sa résolution.',
                             style: TextStyle(
                               color: Color(0xFF8E8E93),
                               fontSize: 13,
@@ -169,9 +174,10 @@ class _ComputerPageState extends State<ComputerPage> {
                             for (final disp
                                 in (agent && online && displays != null)
                                     ? displays
-                                    : _placeholderDisplays(s, d))
+                                    : _placeholderDisplays(s, d, isMac))
                               _DisplayRow(
                                 pc: d,
+                                canToggle: !isMac,
                                 display: disp,
                                 ready: agent && online && displays != null,
                                 onMode: () => _pickMode(d, disp),
@@ -218,49 +224,52 @@ class _ComputerPageState extends State<ComputerPage> {
                             ],
                           ),
                         ),
-                        if (!agent) _AgentSetup(device: d),
+                        if (!agent) _AgentSetup(device: d, isMac: isMac),
                       ],
-                      if (isMac)
-                        const _Pad(
-                          Text(
-                            'Le contrôle du Mac (écran, veille, extinction) arrive avec l\'agent macOS.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: _grey),
-                          ),
-                        ),
                       const SizedBox(height: 24),
                     ],
                   ),
                 ],
               ),
             ),
-            if (!isMac)
-              _BottomButton(
-                label: !online ? 'Allumer' : 'Se connecter au PC',
-                icon: !online
-                    ? CupertinoIcons.power
-                    : CupertinoIcons.rectangle_on_rectangle,
-                onTap: () {
-                  haptic();
-                  if (!online) {
-                    if (d.mac.isEmpty) {
-                      showMessage(
-                        context,
-                        'Adresse MAC manquante',
-                        'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
-                      );
-                      return;
-                    }
-                    guard(context, () async {
-                      await s.wake(d);
-                      await Future.delayed(const Duration(seconds: 25));
-                      await s.refresh(d);
-                    });
-                  } else {
-                    _connect(d, null);
+            _BottomButton(
+              label: !online
+                  ? 'Allumer'
+                  : isMac
+                  ? 'Se connecter au Mac'
+                  : 'Se connecter au PC',
+              icon: !online
+                  ? CupertinoIcons.power
+                  : CupertinoIcons.rectangle_on_rectangle,
+              onTap: () {
+                haptic();
+                if (!online) {
+                  if (d.mac.isEmpty && isMac) {
+                    showMessage(
+                      context,
+                      '${d.name} est en veille',
+                      'Ouvre l\'écran du Mac ou touche son clavier pour le réveiller.',
+                    );
+                    return;
                   }
-                },
-              ),
+                  if (d.mac.isEmpty) {
+                    showMessage(
+                      context,
+                      'Adresse MAC manquante',
+                      'Renseigne l\'adresse MAC (menu ⋯) et active le Wake-on-LAN dans le BIOS.',
+                    );
+                    return;
+                  }
+                  guard(context, () async {
+                    await s.wake(d);
+                    await Future.delayed(const Duration(seconds: 25));
+                    await s.refresh(d);
+                  });
+                } else {
+                  _connect(d, null);
+                }
+              },
+            ),
           ],
         ),
       ),
@@ -275,11 +284,7 @@ class _ComputerPageState extends State<ComputerPage> {
 
   void _blocked(Device d, bool online, bool agent) {
     if (!agent) {
-      showMessage(
-        context,
-        'Agent requis',
-        'Installe MaisonAgent.exe sur le PC puis saisis son code (menu ⋯). Ensuite, écrans et alimentation se pilotent d\'ici.',
-      );
+      showMessage(context, 'Agent requis', _agentHint(d));
     } else {
       showMessage(
         context,
@@ -289,7 +294,22 @@ class _ComputerPageState extends State<ComputerPage> {
     }
   }
 
-  List<PcDisplay> _placeholderDisplays(HomeStore s, Device pc) {
+  String _agentHint(Device d) => d.model.toLowerCase().contains('mac')
+      ? 'Sur le Mac, double-clique sur « Installer l\'agent sur le Mac.command » (dossier du projet), puis saisis le code affiché (menu ⋯).'
+      : 'Installe L House sur le PC (L House pour Windows.exe) puis saisis le code affiché dans Réglages › CE PC (menu ⋯ ici).';
+
+  List<PcDisplay> _placeholderDisplays(HomeStore s, Device pc, bool isMac) {
+    if (isMac) {
+      return [
+        PcDisplay.fromJson(const {
+          'id': 'builtin',
+          'name': 'Écran intégré',
+          'active': true,
+          'primary': true,
+          'connection': 'Interne',
+        }),
+      ];
+    }
     final tv = s.devices
         .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
         .firstOrNull;
@@ -330,11 +350,7 @@ class _ComputerPageState extends State<ComputerPage> {
   void _connect(Device d, String? displayId) {
     final s = context.read<HomeStore>();
     if (!s.hasAgent(d)) {
-      showMessage(
-        context,
-        'Agent requis',
-        'Installe MaisonAgent.exe sur le PC puis saisis son code (menu ⋯) pour voir et contrôler l\'écran.',
-      );
+      showMessage(context, 'Agent requis', _agentHint(d));
       return;
     }
     Navigator.of(context, rootNavigator: true).push(
@@ -541,12 +557,14 @@ class _DisplayRow extends StatelessWidget {
   final Device pc;
   final PcDisplay display;
   final bool ready;
+  final bool canToggle;
   final VoidCallback onMode;
   final VoidCallback onBlocked;
   const _DisplayRow({
     required this.pc,
     required this.display,
     required this.ready,
+    this.canToggle = true,
     required this.onMode,
     required this.onBlocked,
   });
@@ -565,6 +583,8 @@ class _DisplayRow extends StatelessWidget {
         .firstOrNull;
     final icon = tv != null
         ? CupertinoIcons.tv
+        : display.connection == 'Interne'
+        ? CupertinoIcons.device_laptop
         : display.portrait
         ? CupertinoIcons.device_phone_portrait
         : CupertinoIcons.desktopcomputer;
@@ -586,20 +606,22 @@ class _DisplayRow extends StatelessWidget {
       onTap: !ready
           ? onBlocked
           : (display.active && display.modes.isNotEmpty ? onMode : null),
-      trailing: CupertinoSwitch(
-        value: display.active,
-        activeTrackColor: CupertinoColors.activeGreen,
-        onChanged: (v) {
-          haptic();
-          if (!ready) return onBlocked();
-          guard(
-            context,
-            () => tv != null
-                ? s.setTvShowsPc(tv, v)
-                : s.setDisplay(pc, display.id, v),
-          );
-        },
-      ),
+      trailing: !canToggle
+          ? null
+          : CupertinoSwitch(
+              value: display.active,
+              activeTrackColor: CupertinoColors.activeGreen,
+              onChanged: (v) {
+                haptic();
+                if (!ready) return onBlocked();
+                guard(
+                  context,
+                  () => tv != null
+                      ? s.setTvShowsPc(tv, v)
+                      : s.setDisplay(pc, display.id, v),
+                );
+              },
+            ),
     );
   }
 }
@@ -634,7 +656,8 @@ class _PowerButton extends StatelessWidget {
 
 class _AgentSetup extends StatelessWidget {
   final Device device;
-  const _AgentSetup({required this.device});
+  final bool isMac;
+  const _AgentSetup({required this.device, this.isMac = false});
   @override
   Widget build(BuildContext context) {
     return _Pad(
@@ -647,8 +670,10 @@ class _AgentSetup extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Installer l\'agent sur ce PC',
+            Text(
+              isMac
+                  ? 'Installer l\'agent sur ce Mac'
+                  : 'Installer l\'agent sur ce PC',
               style: TextStyle(
                 color: CupertinoColors.white,
                 fontSize: 16,
@@ -656,8 +681,10 @@ class _AgentSetup extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Pour gérer les écrans, la résolution et l\'extinction : lance MaisonAgent.exe --install en administrateur sur le PC, puis saisis le code affiché.',
+            Text(
+              isMac
+                  ? 'Pour voir l\'écran, le contrôler et gérer la veille : sur le Mac, double-clique sur « Installer l\'agent sur le Mac.command » dans le dossier du projet, puis saisis le code affiché.'
+                  : 'Pour gérer les écrans, la résolution et l\'extinction : installe L House sur le PC avec « L House pour Windows.exe », puis saisis le code affiché dans Réglages › CE PC.',
               style: TextStyle(color: _grey, fontSize: 14),
             ),
             const SizedBox(height: 12),

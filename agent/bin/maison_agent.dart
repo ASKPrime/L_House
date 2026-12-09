@@ -1,5 +1,5 @@
-// Agent Maison pour Windows : petit serveur HTTP local (port 47800) qui
-// permet à l'application de gérer les écrans et l'alimentation du PC.
+// Agent L House pour Windows et macOS : petit serveur HTTP local (port 47800)
+// qui permet à l'application de gérer les écrans et l'alimentation.
 // Protégé par un code secret, à recopier dans l'application.
 import 'dart:async';
 import 'dart:convert';
@@ -10,19 +10,21 @@ import 'dart:math';
 import 'package:maison_agent/capture.dart';
 import 'package:maison_agent/displays.dart';
 import 'package:maison_agent/input.dart' as input;
+import 'package:maison_agent/mac.dart';
 
 const port = 47800;
-const version = '0.2.0';
+const version = '0.3.0';
+final isMac = Platform.isMacOS;
 
 Future<void> main(List<String> args) async {
-  if (!Platform.isWindows) {
-    stderr.writeln('L\'agent Maison fonctionne uniquement sous Windows.');
+  if (!Platform.isWindows && !isMac) {
+    stderr.writeln('L\'agent L House fonctionne sous Windows et macOS.');
     exit(1);
   }
-  if (args.contains('--install')) return install();
-  if (args.contains('--uninstall')) return uninstall();
+  if (args.contains('--install')) return isMac ? installMac() : install();
+  if (args.contains('--uninstall')) return isMac ? uninstallMac() : uninstall();
 
-  enableDpiAwareness();
+  if (!isMac) enableDpiAwareness();
   final token = await loadToken();
   final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
   stdout.writeln('Agent Maison $version prêt sur le port $port.');
@@ -40,6 +42,12 @@ Future<void> main(List<String> args) async {
 }
 
 File get configFile {
+  if (isMac) {
+    final dir = Directory(
+      '${Platform.environment['HOME']}/Library/Application Support/L House',
+    )..createSync(recursive: true);
+    return File('${dir.path}/agent.json');
+  }
   final dir = Directory('${Platform.environment['APPDATA'] ?? '.'}\\Maison')
     ..createSync(recursive: true);
   return File('${dir.path}\\agent.json');
@@ -94,12 +102,26 @@ Future<void> handle(HttpRequest req, String token) async {
           'version': version,
         });
       case ('GET', ['displays']):
-        send(listDisplays().map((d) => d.toJson()).toList());
+        send(
+          isMac
+              ? macDisplaysJson()
+              : listDisplays().map((d) => d.toJson()).toList(),
+        );
+      case ('POST', ['displays', _, 'enable' || 'disable']) when isMac:
+        send({'error': 'macOS ne permet pas d\'éteindre un écran'}, 409);
       case ('POST', ['displays', final id, 'enable']):
         setDisplayActive(id, true);
         send({'ok': true});
       case ('POST', ['displays', final id, 'disable']):
         setDisplayActive(id, false);
+        send({'ok': true});
+      case ('POST', ['displays', final id, 'mode']) when isMac:
+        macSetResolution(
+          id,
+          json['width'] as int,
+          json['height'] as int,
+          (json['hz'] as int?) ?? 0,
+        );
         send({'ok': true});
       case ('POST', ['displays', final id, 'mode']):
         setResolution(
@@ -119,7 +141,7 @@ Future<void> handle(HttpRequest req, String token) async {
         send({'ok': true});
         await res.close();
         await Future.delayed(const Duration(milliseconds: 300));
-        await power(action);
+        await (isMac ? macPower(action) : power(action));
         return;
       default:
         send({'error': 'Inconnu'}, 404);
@@ -209,6 +231,15 @@ Rect? displayRect(String id) {
   if (cached != null && DateTime.now().difference(cached.$2).inSeconds < 3) {
     return cached.$1;
   }
+  if (isMac) {
+    for (final d in macDisplays()) {
+      _rects['${d.id}'] = (
+        Rect(d.x.round(), d.y.round(), d.width.round(), d.height.round()),
+        DateTime.now(),
+      );
+    }
+    return _rects[id]?.$1;
+  }
   for (final d in listDisplays()) {
     final m = d.mode;
     if (m != null) {
@@ -240,7 +271,9 @@ Future<void> stream(HttpRequest req, String id) async {
       continue;
     }
     try {
-      final jpeg = await Isolate.run(() => captureJpeg(rect, width, quality));
+      final jpeg = isMac
+          ? await macCaptureJpeg(id, width, quality)
+          : await Isolate.run(() => captureJpeg(rect, width, quality));
       res.add(
         ascii.encode(
           '--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n',
@@ -276,10 +309,39 @@ void handleInput(Map<String, dynamic> j) {
       final y =
           r.y +
           ((j['y'] as num).toDouble().clamp(0, 1) * (r.height - 1)).round();
-      input.moveTo(x, y);
+      if (isMac) {
+        macMoveTo(
+          (r.x + (j['x'] as num).toDouble().clamp(0, 1) * r.width).toDouble(),
+          (r.y + (j['y'] as num).toDouble().clamp(0, 1) * r.height).toDouble(),
+        );
+      } else {
+        input.moveTo(x, y);
+      }
     }
   }
   final btn = j['button'] as String? ?? 'left';
+  if (isMac) {
+    switch (type) {
+      case 'down':
+        macButton(btn, true);
+      case 'up':
+        macButton(btn, false);
+      case 'click':
+        macClick(btn);
+      case 'scroll':
+        macScroll((j['delta'] as num? ?? 0).toDouble());
+      case 'text':
+        macTypeText(j['text'] as String? ?? '');
+      case 'key':
+        macPressKey(
+          j['vk'] as int,
+          modifiers: [
+            for (final m in (j['mods'] as List? ?? const [])) m as int,
+          ],
+        );
+    }
+    return;
+  }
   switch (type) {
     case 'down':
       input.button(btn, true);
@@ -297,4 +359,56 @@ void handleInput(Map<String, dynamic> j) {
         modifiers: [for (final m in (j['mods'] as List? ?? const [])) m as int],
       );
   }
+}
+
+// ---------- macOS : démarrage automatique ----------
+
+const _label = 'fr.alexis.lhouse.agent';
+String get _plistPath =>
+    '${Platform.environment['HOME']}/Library/LaunchAgents/$_label.plist';
+
+/// Démarre l'agent à chaque ouverture de session (LaunchAgent utilisateur).
+Future<void> installMac() async {
+  final exe = Platform.resolvedExecutable;
+  final logs = '${configFile.parent.path}/agent.log';
+  File(_plistPath)
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync('''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$_label</string>
+  <key>ProgramArguments</key><array><string>$exe</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$logs</string>
+  <key>StandardErrorPath</key><string>$logs</string>
+</dict>
+</plist>
+''');
+  final uid = (await Process.run('/usr/bin/id', [
+    '-u',
+  ])).stdout.toString().trim();
+  await Process.run('/bin/launchctl', ['bootout', 'gui/$uid/$_label']);
+  final r = await Process.run('/bin/launchctl', [
+    'bootstrap',
+    'gui/$uid',
+    _plistPath,
+  ]);
+  stdout.writeln(
+    r.exitCode == 0
+        ? 'Démarrage automatique activé.'
+        : 'Échec du démarrage automatique : ${r.stderr}',
+  );
+  stdout.writeln('Code à saisir dans l\'application : ${await loadToken()}');
+}
+
+Future<void> uninstallMac() async {
+  final uid = (await Process.run('/usr/bin/id', [
+    '-u',
+  ])).stdout.toString().trim();
+  await Process.run('/bin/launchctl', ['bootout', 'gui/$uid/$_label']);
+  final f = File(_plistPath);
+  if (f.existsSync()) f.deleteSync();
+  stdout.writeln('Agent désinstallé.');
 }
