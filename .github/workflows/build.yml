@@ -141,6 +141,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -149,7 +150,7 @@ jobs:
         run: |
           ls -la dist
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            gh release create "$GITHUB_REF_NAME" dist/* --title "L House $GITHUB_REF_NAME" --generate-notes --target "$GITHUB_SHA"
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "L House $GITHUB_REF_NAME" --generate-notes --target "$GITHUB_SHA"
             exit 0
           fi
           TAG=derniere-version
@@ -161,12 +162,14 @@ jobs:
           - iPhone : « L House.ipa », à ouvrir avec AltStore ou SideStore.
 
           Le fichier Mac/iPhone arrive quelques minutes après les autres (machines Mac de GitHub plus lentes)."
+          # L'étiquette est déplacée avec git (droits « contents: write »).
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Avance l'étiquette sur ce commit et remplace les fichiers.
-            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true
             gh release upload "$TAG" dist/* --clobber
             gh release edit "$TAG" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" dist/* --latest --target "$GITHUB_SHA" \
-              --title "L House – dernière version" --notes "$NOTES"
+            GH_DEBUG=api gh release create "$TAG" dist/* --verify-tag --latest \
+              --title "L House – dernière version" --notes "$NOTES" 2>&1 | grep -v -i authorization
+            gh release view "$TAG" >/dev/null
           fi
