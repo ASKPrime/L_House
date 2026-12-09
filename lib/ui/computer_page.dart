@@ -136,9 +136,10 @@ class _ComputerPageState extends State<ComputerPage> {
                           ? LaptopScreen(on: online, label: d.name)
                           : _MonitorsHero(
                               pc: d,
+                              displays: online ? displays : null,
                               // Pas de flux de soi-même : inutile et ça
                               // chargeait le PC (capture de son propre écran).
-                              displays: online && !isHost ? displays : null,
+                              showLive: !isHost,
                             ),
                       const SizedBox(height: 10),
                       Row(
@@ -415,7 +416,12 @@ class _BottomButton extends StatelessWidget {
 class _MonitorsHero extends StatelessWidget {
   final Device pc;
   final List<PcDisplay>? displays;
-  const _MonitorsHero({required this.pc, required this.displays});
+  final bool showLive;
+  const _MonitorsHero({
+    required this.pc,
+    required this.displays,
+    this.showLive = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -493,10 +499,16 @@ class _MonitorsHero extends StatelessWidget {
                           ),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: disp == null
+                        child: disp == null || !showLive
                             ? Center(
                                 child: Text(
-                                  r.width > r.height ? '27"' : '24"',
+                                  disp == null
+                                      ? (r.width > r.height ? '27"' : '24"')
+                                      : disp.inches != null
+                                      ? '${disp.inches}"'
+                                      : disp.connection == 'Interne'
+                                      ? pc.name
+                                      : disp.name,
                                   style: const TextStyle(
                                     color: Color(0x55FFFFFF),
                                     fontSize: 13,

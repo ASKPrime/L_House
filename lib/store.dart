@@ -708,12 +708,11 @@ class HomeStore extends ChangeNotifier {
             if (e2.message != 'pairing') rethrow;
           }
         }
-        // Association faite une fois pour toutes : on ne la redemande pas
-        // d'office (TV qui se réveille, Wi-Fi instable…).
-        throw TvException(
-          'La TV ne répond pas encore, réessaie dans un instant.',
-        );
       }
+      // Refus répété alors que la connexion est unique : la TV ne connaît pas
+      // cet appareil (association faite depuis un autre, ou oubliée).
+      d.paired = false;
+      await save();
       return false;
     }
   }
