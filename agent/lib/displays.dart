@@ -580,16 +580,17 @@ void arrangeDesk(String mainId, String leftId) {
   final left = list.where((d) => d.id == leftId).firstOrNull;
   if (main?.mode == null || left?.mode == null) return;
   final mw = main!.mode!, lw = left!.mode!;
-  // Le 24" repasse en paysage : largeur et hauteur échangées s'il est vertical.
-  final leftW = lw.width < lw.height ? lw.height : lw.width;
-  final leftH = lw.width < lw.height ? lw.width : lw.height;
+  // Le 24" repasse en portrait : largeur et hauteur échangées s'il est en
+  // paysage.
+  final leftW = lw.width > lw.height ? lw.height : lw.width;
+  final leftH = lw.width > lw.height ? lw.width : lw.height;
 
   void place(
     DisplayInfo d,
     int x,
     int y,
     bool primary, {
-    bool landscape = false,
+    bool portrait = false,
   }) {
     using((arena) {
       final name = d.gdi.toNativeUtf16(allocator: arena);
@@ -600,13 +601,13 @@ void arrangeDesk(String mainId, String leftId) {
       var fields = 0x20; // DM_POSITION
       bd.setInt32(76, x, Endian.little);
       bd.setInt32(80, y, Endian.little);
-      if (landscape) {
+      if (portrait) {
         final orientation = bd.getUint32(84, Endian.little);
         final w = bd.getUint32(172, Endian.little);
         final h = bd.getUint32(176, Endian.little);
-        if (orientation == 1 || orientation == 3 || w < h) {
-          bd.setUint32(84, 0, Endian.little); // DMDO_DEFAULT (paysage)
-          if (w < h) {
+        if (orientation == 0 || orientation == 2 || w > h) {
+          bd.setUint32(84, 1, Endian.little); // DMDO_90 (portrait)
+          if (w > h) {
             bd.setUint32(172, h, Endian.little);
             bd.setUint32(176, w, Endian.little);
           }
@@ -627,12 +628,6 @@ void arrangeDesk(String mainId, String leftId) {
   }
 
   place(main, 0, 0, true);
-  place(
-    left,
-    -leftW,
-    ((mw.height - leftH) / 2).round(),
-    false,
-    landscape: true,
-  );
+  place(left, -leftW, ((mw.height - leftH) / 2).round(), false, portrait: true);
   _u.change(nullptr, nullptr, nullptr, 0, nullptr); // applique le tout
 }

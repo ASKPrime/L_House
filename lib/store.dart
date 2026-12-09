@@ -468,7 +468,7 @@ class HomeStore extends ChangeNotifier {
 
   /// « desk » : tous les écrans du PC allumés, PC retiré de la TV.
   /// « gaming » : seul le grand écran reste allumé, la TV s'allume sur la console.
-  /// Mode bureau : 24" en paysage à gauche, 27" au milieu, TV débranchée.
+  /// Mode bureau : 24" en portrait à gauche, 27" au milieu, TV débranchée.
   /// Mode jeu : 27" seul, TV allumée sur HDMI 1 qui duplique le 27".
   Future<void> applyPcMode(Device pc, String mode) async {
     final tv = linkedTv(pc);
@@ -579,13 +579,26 @@ class HomeStore extends ChangeNotifier {
 
   // ---------- Télévisions ----------
 
-  Future<ClientIdentity> identity() async {
-    if (_identity != null) return _identity!;
-    final id = await compute(_generateIdentity, null);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kIdentity, jsonEncode(id.toJson()));
-    _identity = id;
-    return id;
+  Future<ClientIdentity>? _identityFuture;
+
+  /// Certificat de cet appareil pour la TV. Une seule génération, même si
+  /// plusieurs connexions le demandent en même temps (sinon l'association
+  /// était faite avec un certificat et le suivant en enregistrait un autre :
+  /// la TV redemandait le code à chaque lancement).
+  Future<ClientIdentity> identity() {
+    if (_identity != null) return Future.value(_identity!);
+    return _identityFuture ??= () async {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_kIdentity);
+      if (saved != null) {
+        try {
+          return _identity = ClientIdentity.fromJson(jsonDecode(saved));
+        } catch (_) {}
+      }
+      final id = await compute(_generateIdentity, null);
+      await prefs.setString(_kIdentity, jsonEncode(id.toJson()));
+      return _identity = id;
+    }();
   }
 
   TvState tvState(Device d) => tvs[d.id] ?? const TvState();
@@ -599,7 +612,10 @@ class HomeStore extends ChangeNotifier {
   /// 'approve' : la TV attend « Autoriser » ; 'off' : débogage réseau coupé.
   final tvImageState = <String, String>{};
 
-  Future<AdbKey> _getAdbKey() async {
+  Future<AdbKey>? _adbKeyFuture;
+  Future<AdbKey> _getAdbKey() => _adbKeyFuture ??= _loadAdbKey();
+
+  Future<AdbKey> _loadAdbKey() async {
     if (_adbKey != null) return _adbKey!;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kAdbKey);
