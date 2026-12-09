@@ -132,7 +132,7 @@ jobs:
           path: L House.ipa
 
   # Publication des versions + latest.json pour les mises à jour dans l'app.
-  # Avec le secret LH_RELEASE_TOKEN : dépôt public ASKPrime/L_House-telechargements
+  # Avec le secret LH_RELEASE_TOKEN : dépôt public ASKPrime/L_House-Download
   # (le code reste privé). Sans : Release de ce dépôt.
   release:
     if: github.event_name != 'pull_request'
@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.LH_RELEASE_TOKEN || github.token }}
-      GH_REPO: ${{ secrets.LH_RELEASE_TOKEN && 'ASKPrime/L_House-telechargements' || github.repository }}
+      GH_REPO: ${{ secrets.LH_RELEASE_TOKEN && 'ASKPrime/L_House-Download' || github.repository }}
     steps:
       - uses: actions/checkout@v4
         with:

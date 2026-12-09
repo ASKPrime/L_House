@@ -17,7 +17,7 @@ const kBuild = int.fromEnvironment('LH_BUILD');
 /// Adresse du fichier latest.json.
 const kUpdateUrl = String.fromEnvironment(
   'LH_UPDATE_URL',
-  defaultValue: 'https://github.com/ASKPrime/L_House-telechargements/releases/latest/download/latest.json',
+  defaultValue: 'https://github.com/ASKPrime/L_House-Download/releases/latest/download/latest.json',
 );
 
 class UpdateInfo {
