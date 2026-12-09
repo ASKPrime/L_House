@@ -315,6 +315,104 @@ class HomeStore extends ChangeNotifier {
     }
   }
 
+  // ---------- Modes du PC ----------
+
+  Device? linkedTv(Device pc) => devices
+      .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
+      .firstOrNull;
+
+  /// Écrans du PC hors TV, le « principal de jeu » (le plus grand en paysage)
+  /// en premier.
+  List<PcDisplay> pcMonitors(Device pc) {
+    final tvIds = devices
+        .where((t) => t.kind == DeviceKind.tv && t.pcId == pc.id)
+        .map((t) => t.pcDisplayId)
+        .toSet();
+    final list = (displays[pc.id] ?? const <PcDisplay>[])
+        .where((d) => !tvIds.contains(d.id))
+        .toList();
+    int score(PcDisplay d) {
+      final best = d.modes.isEmpty ? null : d.modes.first;
+      final w = d.width ?? best?.$1 ?? 0, h = d.height ?? best?.$2 ?? 0;
+      return (d.portrait ? 0 : 1 << 30) + w * h;
+    }
+
+    list.sort((a, b) => score(b).compareTo(score(a)));
+    return list;
+  }
+
+  /// « desk » : tous les écrans du PC allumés, PC retiré de la TV.
+  /// « gaming » : seul le grand écran reste allumé, la TV s'allume sur la console.
+  Future<void> applyPcMode(Device pc, String mode) async {
+    final tv = linkedTv(pc);
+    final problems = <String>[];
+    if (hasAgent(pc)) {
+      await loadDisplays(pc);
+      final mons = pcMonitors(pc);
+      if (mons.isEmpty) {
+        problems.add(agentErrors[pc.id] ?? 'Le PC ne répond pas.');
+      } else {
+        final keep = mode == 'gaming'
+            ? {mons.first.id}
+            : mons.map((d) => d.id).toSet();
+        // On allume d'abord, puis on éteint (Windows garde toujours un écran).
+        for (final d in mons.where((d) => keep.contains(d.id) && !d.active)) {
+          await agent(pc).setDisplay(d.id, true);
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        for (final d in mons.where((d) => !keep.contains(d.id) && d.active)) {
+          await agent(pc).setDisplay(d.id, false);
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        if (tv != null && tv.pcDisplayId.isNotEmpty && tvShowsPc(tv) == true) {
+          await agent(pc).setDisplay(tv.pcDisplayId, false);
+        }
+        await loadDisplays(pc);
+      }
+    } else {
+      problems.add('Écrans : installe l\'agent sur ${pc.name}.');
+    }
+    if (mode == 'gaming') {
+      if (tv == null || tv.ip.isEmpty) {
+        problems.add('TV : aucune TV reliée à ${pc.name}.');
+      } else {
+        try {
+          if (!await powerOnTv(tv)) throw TvException('associe d\'abord la TV');
+          if (tv.consoleHdmiInput > 0) {
+            await Future.delayed(const Duration(seconds: 2));
+            await tvKey(
+              tv,
+              [
+                TvKey.hdmi1,
+                TvKey.hdmi2,
+                TvKey.hdmi3,
+                TvKey.hdmi4,
+              ][tv.consoleHdmiInput - 1],
+            );
+          } else {
+            problems.add(
+              'TV allumée, mais choisis l\'entrée HDMI de la console dans sa fiche.',
+            );
+          }
+        } catch (e) {
+          problems.add('TV : ${e is TvException ? e.message : e}');
+        }
+      }
+    }
+    if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
+  }
+
+  /// Mode actuel déduit de l'état des écrans (null si inconnu ou autre).
+  String? currentPcMode(Device pc) {
+    if (displays[pc.id] == null) return null;
+    final mons = pcMonitors(pc);
+    if (mons.length < 2) return null;
+    final on = mons.where((d) => d.active).map((d) => d.id).toSet();
+    if (on.length == mons.length) return 'desk';
+    if (on.length == 1 && on.contains(mons.first.id)) return 'gaming';
+    return null;
+  }
+
   bool? tvShowsPc(Device tv) {
     final list = displays[tv.pcId];
     if (list == null) return null;
@@ -421,3 +519,10 @@ class HomeStore extends ChangeNotifier {
 }
 
 ClientIdentity _generateIdentity(Object? _) => ClientIdentity.generate();
+
+class ModeException implements Exception {
+  final String message;
+  ModeException(this.message);
+  @override
+  String toString() => message;
+}

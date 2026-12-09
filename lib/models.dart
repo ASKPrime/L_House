@@ -36,6 +36,7 @@ class Device {
   String pcId; // TV : ordinateur branché en HDMI
   String pcDisplayId; // TV : identifiant de cet écran côté PC
   int pcHdmiInput; // TV : entrée HDMI du PC (0 = inconnue)
+  int consoleHdmiInput; // TV : entrée HDMI de la console (0 = inconnue)
 
   Device({
     required this.id,
@@ -51,6 +52,7 @@ class Device {
     this.pcId = '',
     this.pcDisplayId = '',
     this.pcHdmiInput = 0,
+    this.consoleHdmiInput = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +65,11 @@ class Device {
     'model': model,
     'favorite': favorite,
     'paired': paired,
+    'agentToken': agentToken,
+    'pcId': pcId,
+    'pcDisplayId': pcDisplayId,
+    'pcHdmiInput': pcHdmiInput,
+    'consoleHdmiInput': consoleHdmiInput,
   };
 
   factory Device.fromJson(Map<String, dynamic> j) => Device(
@@ -75,6 +82,12 @@ class Device {
     model: j['model'] ?? '',
     favorite: j['favorite'] ?? false,
     paired: j['paired'] ?? false,
+    agentToken: j['agentToken'] ?? '',
+    // Anciennes sauvegardes : la TV d'Alexis est branchée au PC fixe.
+    pcId: j['pcId'] ?? (j['id'] == 'tv-tcl' ? 'pc-fixe' : ''),
+    pcDisplayId: j['pcDisplayId'] ?? '',
+    pcHdmiInput: j['pcHdmiInput'] ?? 0,
+    consoleHdmiInput: j['consoleHdmiInput'] ?? 0,
   );
 }
 

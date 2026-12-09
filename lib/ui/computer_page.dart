@@ -158,6 +158,30 @@ class _ComputerPageState extends State<ComputerPage> {
                               ),
                             ),
                           ),
+                        if (!isMac) ...[
+                          const _Header('Modes'),
+                          _Pad(
+                            Row(
+                              children: [
+                                _ModeCard(
+                                  pc: d,
+                                  mode: 'desk',
+                                  icon: CupertinoIcons.desktopcomputer,
+                                  label: 'Bureau',
+                                  detail: 'Les deux écrans',
+                                ),
+                                const SizedBox(width: 12),
+                                _ModeCard(
+                                  pc: d,
+                                  mode: 'gaming',
+                                  icon: CupertinoIcons.gamecontroller_fill,
+                                  label: 'Night gaming',
+                                  detail: '27" + TV console',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         CupertinoListSection.insetGrouped(
                           backgroundColor: const Color(0x00000000),
                           header: const Text('ÉCRANS'),
@@ -697,6 +721,97 @@ class _AgentSetup extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Carte d'un mode du PC (Bureau, Night gaming) : un appui applique tout.
+class _ModeCard extends StatefulWidget {
+  final Device pc;
+  final String mode;
+  final IconData icon;
+  final String label;
+  final String detail;
+  const _ModeCard({
+    required this.pc,
+    required this.mode,
+    required this.icon,
+    required this.label,
+    required this.detail,
+  });
+
+  @override
+  State<_ModeCard> createState() => _ModeCardState();
+}
+
+class _ModeCardState extends State<_ModeCard> {
+  bool busy = false;
+
+  Future<void> _run() async {
+    if (busy) return;
+    haptic();
+    final s = context.read<HomeStore>();
+    setState(() => busy = true);
+    try {
+      await s.applyPcMode(widget.pc, widget.mode);
+    } catch (e) {
+      if (mounted) await showMessage(context, widget.label, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    final active = s.currentPcMode(widget.pc) == widget.mode;
+    final fg = active ? CupertinoColors.black : CupertinoColors.white;
+    return Expanded(
+      child: GestureDetector(
+        onTap: _run,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          padding: const EdgeInsets.fromLTRB(16, 16, 12, 14),
+          decoration: BoxDecoration(
+            color: active ? CupertinoColors.white : _card,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 26,
+                child: busy
+                    ? CupertinoActivityIndicator(
+                        color: active ? CupertinoColors.black : null,
+                      )
+                    : Icon(widget.icon, color: fg, size: 24),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                widget.detail,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? const Color(0xFF636366) : _grey,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

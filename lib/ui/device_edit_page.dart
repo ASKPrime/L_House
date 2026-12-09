@@ -28,6 +28,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
   late bool inTabs;
   late String pcId, pcDisplayId;
   late int hdmi;
+  late int consoleHdmi;
 
   @override
   void initState() {
@@ -43,6 +44,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
     pcId = d.pcId;
     pcDisplayId = d.pcDisplayId;
     hdmi = d.pcHdmiInput;
+    consoleHdmi = d.consoleHdmiInput;
   }
 
   Future<void> _save() async {
@@ -73,7 +75,8 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
       ..agentToken = token.text.trim().toUpperCase()
       ..pcId = pcId
       ..pcDisplayId = pcDisplayId
-      ..pcHdmiInput = hdmi;
+      ..pcHdmiInput = hdmi
+      ..consoleHdmiInput = consoleHdmi;
     final p = s.profile;
     if (p != null && inTabs != p.tabs.contains(d.id)) {
       if (inTabs && p.tabs.length >= 4) {
@@ -180,7 +183,7 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
                 return showMessage(
                   context,
                   'Agent requis',
-                  'Installe d\'abord l\'agent Maison sur ${pc.name}.',
+                  'Installe d\'abord l\'agent L House sur ${pc.name}.',
                 );
               }
               await s.loadDisplays(pc);
@@ -208,6 +211,17 @@ class _DeviceEditPageState extends State<DeviceEditPage> {
               for (var i = 1; i <= 4; i++) (i, 'HDMI $i'),
             ], (v) => setState(() => hdmi = v)),
           ),
+        CupertinoListTile(
+          title: const Text('Entrée HDMI de la console'),
+          additionalInfo: Text(
+            consoleHdmi == 0 ? 'Aucune' : 'HDMI $consoleHdmi',
+          ),
+          trailing: const CupertinoListTileChevron(),
+          onTap: () => _sheet<int>('Entrée HDMI de la console', [
+            (0, 'Aucune'),
+            for (var i = 1; i <= 4; i++) (i, 'HDMI $i'),
+          ], (v) => setState(() => consoleHdmi = v)),
+        ),
       ],
     );
   }
