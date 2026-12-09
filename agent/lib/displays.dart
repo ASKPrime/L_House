@@ -580,16 +580,41 @@ void arrangeDesk(String mainId, String leftId) {
   final left = list.where((d) => d.id == leftId).firstOrNull;
   if (main?.mode == null || left?.mode == null) return;
   final mw = main!.mode!, lw = left!.mode!;
-  void place(DisplayInfo d, int x, int y, bool primary) {
+  // Le 24" repasse en paysage : largeur et hauteur échangées s'il est vertical.
+  final leftW = lw.width < lw.height ? lw.height : lw.width;
+  final leftH = lw.width < lw.height ? lw.width : lw.height;
+
+  void place(
+    DisplayInfo d,
+    int x,
+    int y,
+    bool primary, {
+    bool landscape = false,
+  }) {
     using((arena) {
       final name = d.gdi.toNativeUtf16(allocator: arena);
       final b = arena<Uint8>(_devModeSize);
       final bd = ByteData.sublistView(b.asTypedList(_devModeSize));
       bd.setUint16(68, _devModeSize, Endian.little);
       if (_u.enumSettings(name, 0xffffffff, b) == 0) return;
+      var fields = 0x20; // DM_POSITION
       bd.setInt32(76, x, Endian.little);
       bd.setInt32(80, y, Endian.little);
-      bd.setUint32(72, 0x20, Endian.little); // DM_POSITION
+      if (landscape) {
+        final orientation = bd.getUint32(84, Endian.little);
+        final w = bd.getUint32(172, Endian.little);
+        final h = bd.getUint32(176, Endian.little);
+        if (orientation == 1 || orientation == 3 || w < h) {
+          bd.setUint32(84, 0, Endian.little); // DMDO_DEFAULT (paysage)
+          if (w < h) {
+            bd.setUint32(172, h, Endian.little);
+            bd.setUint32(176, w, Endian.little);
+          }
+          // DM_DISPLAYORIENTATION | DM_PELSWIDTH | DM_PELSHEIGHT
+          fields |= 0x80 | 0x80000 | 0x100000;
+        }
+      }
+      bd.setUint32(72, fields, Endian.little);
       // CDS_UPDATEREGISTRY | CDS_NORESET (| CDS_SET_PRIMARY)
       _u.change(
         name,
@@ -602,6 +627,12 @@ void arrangeDesk(String mainId, String leftId) {
   }
 
   place(main, 0, 0, true);
-  place(left, -lw.width, ((mw.height - lw.height) / 2).round(), false);
+  place(
+    left,
+    -leftW,
+    ((mw.height - leftH) / 2).round(),
+    false,
+    landscape: true,
+  );
   _u.change(nullptr, nullptr, nullptr, 0, nullptr); // applique le tout
 }

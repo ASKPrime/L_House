@@ -468,7 +468,7 @@ class HomeStore extends ChangeNotifier {
 
   /// « desk » : tous les écrans du PC allumés, PC retiré de la TV.
   /// « gaming » : seul le grand écran reste allumé, la TV s'allume sur la console.
-  /// Mode bureau : 24" vertical à gauche, 27" au milieu, TV débranchée.
+  /// Mode bureau : 24" en paysage à gauche, 27" au milieu, TV débranchée.
   /// Mode jeu : 27" seul, TV allumée sur HDMI 1 qui duplique le 27".
   Future<void> applyPcMode(Device pc, String mode) async {
     final tv = linkedTv(pc);
