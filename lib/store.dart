@@ -34,6 +34,17 @@ class HomeStore extends ChangeNotifier {
   static const _kHome = 'home.v2';
   static const _kProfile = 'profile.current';
   static const _kIdentity = 'atv.identity.v1';
+  static const _kWakeRelay = 'wake.relay';
+
+  /// Adresse du relais de réveil (décodeur Bbox avec Termux), vide si aucun.
+  String wakeRelay = '';
+
+  Future<void> setWakeRelay(String ip) async {
+    wakeRelay = ip.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kWakeRelay, wakeRelay);
+    notifyListeners();
+  }
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -52,6 +63,7 @@ class HomeStore extends ChangeNotifier {
     }
     if (profiles.isEmpty) profiles = defaultProfiles();
     currentProfileId = prefs.getString(_kProfile);
+    wakeRelay = prefs.getString(_kWakeRelay) ?? '';
     if (profile == null) currentProfileId = null;
     final id = prefs.getString(_kIdentity);
     if (id != null) {
@@ -313,6 +325,9 @@ class HomeStore extends ChangeNotifier {
       )) {
         unawaited(agent(pc).wol(d.mac, d.ip).catchError((_) {}));
       }
+    }
+    if (wakeRelay.isNotEmpty) {
+      unawaited(wakeViaRelay(d.mac, wakeRelay).catchError((_) {}));
     }
     await wakeOnLan(d.mac, ip: d.ip.isEmpty ? null : d.ip);
   }

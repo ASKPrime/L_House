@@ -194,6 +194,23 @@ class SettingsPage extends StatelessWidget {
                     ),
                   ],
                 ),
+              CupertinoListSection.insetGrouped(
+                backgroundColor: const Color(0x00000000),
+                header: const Text('Hors de la maison'),
+                footer: const Text(
+                  'Adresse du décodeur ou du Raspberry Pi qui réveille le PC et la TV quand tu es en 5G (via Tailscale).',
+                ),
+                children: [
+                  CupertinoListTile(
+                    title: const Text('Relais de réveil'),
+                    additionalInfo: Text(
+                      s.wakeRelay.isEmpty ? 'Aucun' : s.wakeRelay,
+                    ),
+                    trailing: const CupertinoListTileChevron(),
+                    onTap: () => _editWakeRelay(context, s),
+                  ),
+                ],
+              ),
               if (localAgentCode() case final code?)
                 CupertinoListSection.insetGrouped(
                   backgroundColor: const Color(0x00000000),
@@ -251,4 +268,35 @@ class SettingsPage extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> _editWakeRelay(BuildContext context, HomeStore s) async {
+  final ctrl = TextEditingController(text: s.wakeRelay);
+  final ok = await showCupertinoDialog<bool>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: const Text('Relais de réveil'),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: CupertinoTextField(
+          controller: ctrl,
+          autofocus: true,
+          placeholder: 'ex. 192.168.1.20 (vide = aucun)',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Annuler'),
+        ),
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) await s.setWakeRelay(ctrl.text);
 }

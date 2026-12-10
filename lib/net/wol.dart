@@ -72,3 +72,23 @@ Future<void> wakeOnLan(String mac, {String? ip}) async {
     s.close();
   }
 }
+
+/// Port du relais de réveil (décodeur ou Raspberry Pi à la maison) : il
+/// rediffuse le paquet magique sur le réseau local. Sert depuis la 5G, où le
+/// broadcast ne traverse pas le VPN.
+const kWakeRelayPort = 9009;
+
+Future<void> wakeViaRelay(String mac, String relay) async {
+  final bytes = parseMac(mac);
+  if (bytes == null) return;
+  final packet = magicPacket(bytes);
+  final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+  try {
+    for (var i = 0; i < 3; i++) {
+      s.send(packet, InternetAddress(relay), kWakeRelayPort);
+      await Future.delayed(const Duration(milliseconds: 100));
+    }
+  } finally {
+    s.close();
+  }
+}
