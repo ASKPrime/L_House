@@ -709,29 +709,38 @@ class HomeStore extends ChangeNotifier {
     }
     try {
       await r.connect();
+      _tvRefusedSince.remove(d.id);
       return true;
     } on TvException catch (e) {
       if (e.message != 'pairing') rethrow;
-      // Une TV déjà associée peut couper la connexion (veille, Wi-Fi qui
-      // se réveille) : on réessaie avant de redemander le code.
+      // Une TV déjà associée refuse souvent la connexion pendant qu'elle
+      // démarre ou sort de veille : ce n'est pas un oubli de l'association.
+      // On ne redemande le code que si elle refuse pendant plus de 2 minutes
+      // d'affilée alors qu'elle est allumée.
       if (d.paired) {
-        for (var i = 0; i < 2; i++) {
-          await Future.delayed(const Duration(seconds: 2));
-          try {
-            await r.connect();
-            return true;
-          } on TvException catch (e2) {
-            if (e2.message != 'pairing') rethrow;
-          }
+        final now = DateTime.now();
+        final last = _tvRefusedLast[d.id];
+        // Un refus isolé d'hier ne compte pas : seule une série continue.
+        if (last == null || now.difference(last).inSeconds > 30) {
+          _tvRefusedSince[d.id] = now;
+        }
+        _tvRefusedLast[d.id] = now;
+        final first = _tvRefusedSince[d.id]!;
+        if (now.difference(first) < const Duration(minutes: 2)) {
+          throw TvException('La TV démarre, réessaie dans quelques secondes.');
         }
       }
-      // Refus répété alors que la connexion est unique : la TV ne connaît pas
-      // cet appareil (association faite depuis un autre, ou oubliée).
+      _tvRefusedSince.remove(d.id);
       d.paired = false;
       await save();
       return false;
     }
   }
+
+  /// Premier refus de connexion d'une TV associée (remis à zéro dès qu'elle
+  /// accepte).
+  final Map<String, DateTime> _tvRefusedSince = {};
+  final Map<String, DateTime> _tvRefusedLast = {};
 
   AndroidTvRemote? remote(Device d) => _remotes[d.id];
 

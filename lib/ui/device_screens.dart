@@ -4,9 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models.dart';
-import '../local_agent.dart';
 import '../store.dart';
-import 'live_screen.dart';
 
 /// Écran seul, dans le même style que les écrans du PC fixe : rectangle
 /// sombre arrondi, liseré clair, libellé au centre ou image en direct.
@@ -99,16 +97,17 @@ class TvScreen extends StatelessWidget {
     final pc = s.device(tv.pcId);
     final st = s.tvState(tv);
     Widget? live;
-    // Sur le PC lui-même, pas de capture de son propre écran (trop lourd).
-    if (pc != null &&
-        s.hasAgent(pc) &&
-        s.tvShowsPc(tv) == true &&
-        hostDevice(s.devices) != pc) {
-      live = LiveScreen(
-        uri: s
-            .agent(pc)
-            .streamUri(tv.pcDisplayId, width: 480, fps: 15, quality: 55),
-        placeholder: const Center(child: CupertinoActivityIndicator()),
+    // Pas de flux du PC ici : il ne tourne que pendant la prise en main.
+    if (pc != null && s.hasAgent(pc) && s.tvShowsPc(tv) == true) {
+      live = const ColoredBox(
+        color: Color(0xFF000000),
+        child: Center(
+          child: Icon(
+            CupertinoIcons.desktopcomputer,
+            color: Color(0x88FFFFFF),
+            size: 48,
+          ),
+        ),
       );
     } else if (st.isOn == true && _logoFor(st.app) != null) {
       live = ColoredBox(

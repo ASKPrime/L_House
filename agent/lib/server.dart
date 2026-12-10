@@ -359,7 +359,8 @@ Future<void> stream(HttpRequest req, String id) async {
       );
       res.add(jpeg);
       res.add(ascii.encode('\r\n'));
-      await res.flush();
+      // Client parti sans fermer : on arrête la capture au lieu d'attendre.
+      await res.flush().timeout(const Duration(seconds: 5));
     } catch (_) {
       break;
     }

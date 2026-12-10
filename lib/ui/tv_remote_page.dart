@@ -64,7 +64,17 @@ class _TvRemotePageState extends State<TvRemotePage> {
       error = null;
     });
     try {
-      final ok = await store.connectTv(d);
+      bool ok;
+      // TV qui démarre : on réessaie tout seul au lieu de redemander le code.
+      for (var i = 0; ; i++) {
+        try {
+          ok = await store.connectTv(d);
+          break;
+        } on TvException catch (_) {
+          if (!d.paired || i >= 8 || !mounted) rethrow;
+          await Future.delayed(const Duration(seconds: 3));
+        }
+      }
       if (!mounted) return;
       setState(() => phase = ok ? _Phase.connected : _Phase.needsPairing);
     } catch (e) {

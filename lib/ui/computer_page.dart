@@ -137,9 +137,9 @@ class _ComputerPageState extends State<ComputerPage> {
                           : _MonitorsHero(
                               pc: d,
                               displays: online ? displays : null,
-                              // Pas de flux de soi-même : inutile et ça
-                              // chargeait le PC (capture de son propre écran).
-                              showLive: !isHost,
+                              // Le flux vidéo ne tourne que pendant la prise
+                              // en main (il ralentissait le PC).
+                              showLive: false,
                             ),
                       const SizedBox(height: 10),
                       Row(
