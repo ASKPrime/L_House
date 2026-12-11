@@ -488,17 +488,25 @@ class HomeStore extends ChangeNotifier {
   Future<void> applyPcMode(Device pc, String mode) async {
     final tv = linkedTv(pc);
     final gaming = mode == 'gaming';
+    final tvOnly = mode == 'tv';
     final problems = <String>[];
 
     // La TV d'abord en mode jeu : elle doit être allumée pour que le PC la voie.
-    if (gaming) {
+    if (gaming || tvOnly) {
       if (tv == null || tv.ip.isEmpty) {
         problems.add('TV : aucune TV reliée à ${pc.name}.');
       } else {
         try {
           if (!await powerOnTv(tv)) throw TvException('associe d\'abord la TV');
           await Future.delayed(const Duration(seconds: 2));
-          await tvHdmi(tv, tv.consoleHdmiInput > 0 ? tv.consoleHdmiInput : 1);
+          await tvHdmi(
+            tv,
+            tvOnly && tv.pcHdmiInput > 0
+                ? tv.pcHdmiInput
+                : tv.consoleHdmiInput > 0
+                ? tv.consoleHdmiInput
+                : 1,
+          );
         } catch (e) {
           problems.add('TV : ${e is TvException ? e.message : e}');
         }
@@ -522,6 +530,41 @@ class HomeStore extends ChangeNotifier {
         final list = displays[pc.id] ?? const <PcDisplay>[];
         return list.where((d) => d.id == tv?.pcDisplayId).firstOrNull?.id ??
             list.where((d) => d.looksLikeTv).firstOrNull?.id;
+      }
+
+      // TV seule : la TV en écran unique, le 27" et le 24" éteints.
+      if (tvOnly) {
+        String? id;
+        for (var i = 0; i < 8 && id == null; i++) {
+          await loadDisplays(pc);
+          id = tvDisplay();
+          if (id == null) await Future.delayed(const Duration(seconds: 2));
+        }
+        if (id == null) throw AgentException('TV non détectée par le PC');
+        final cur = (displays[pc.id] ?? const <PcDisplay>[])
+            .where((d) => d.id == id)
+            .firstOrNull;
+        // Dupliquée (mode jeu) : on la sépare d'abord du 27".
+        if (cur != null && cur.active) {
+          await a.setDisplay(id, false);
+          await Future.delayed(const Duration(milliseconds: 900));
+        }
+        await a.setDisplay(id, true);
+        await Future.delayed(const Duration(milliseconds: 1200));
+        for (final d in mons.where((d) => d.active)) {
+          await a.setDisplay(d.id, false);
+          await Future.delayed(const Duration(milliseconds: 700));
+        }
+        await loadDisplays(pc);
+        if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
+        return;
+      }
+
+      // Depuis « TV seule » : on rallume le 27" avant de couper la TV
+      // (Windows garde toujours au moins un écran).
+      if (!mons.any((d) => d.active)) {
+        await a.setDisplay(main.id, true);
+        await Future.delayed(const Duration(milliseconds: 900));
       }
 
       // Bureau : on coupe d'abord la TV (fin de la duplication), sinon
@@ -569,6 +612,8 @@ class HomeStore extends ChangeNotifier {
         await a.arrangeDesk(main.id, mons[1].id);
       }
       await loadDisplays(pc);
+    } on ModeException {
+      rethrow;
     } catch (e) {
       problems.add('Écrans : $e');
     }
@@ -581,6 +626,7 @@ class HomeStore extends ChangeNotifier {
     final mons = pcMonitors(pc);
     if (mons.length < 2) return null;
     final on = mons.where((d) => d.active).map((d) => d.id).toSet();
+    if (on.isEmpty) return 'tv';
     if (on.length == mons.length) return 'desk';
     if (on.length == 1 && on.contains(mons.first.id)) return 'gaming';
     return null;

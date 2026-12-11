@@ -351,6 +351,7 @@ class _TvRemotePageState extends State<TvRemotePage> {
           ],
         ),
         _PcSwitch(tv: d),
+        _TvOnlySwitch(tv: d),
         const SizedBox(height: 16),
         Center(child: _DPad(onKey: _press)),
         const SizedBox(height: 22),
@@ -799,6 +800,88 @@ class _PcSwitch extends StatelessWidget {
                 },
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// « TV seule » : le PC n'affiche plus que sur la TV (câble HDMI), le 27" et
+/// le 24" s'éteignent. Coupé, le PC repasse en mode bureau.
+class _TvOnlySwitch extends StatefulWidget {
+  final Device tv;
+  const _TvOnlySwitch({required this.tv});
+
+  @override
+  State<_TvOnlySwitch> createState() => _TvOnlySwitchState();
+}
+
+class _TvOnlySwitchState extends State<_TvOnlySwitch> {
+  bool busy = false;
+  bool? wanted;
+
+  Future<void> _set(bool on) async {
+    final s = context.read<HomeStore>();
+    final pc = s.device(widget.tv.pcId);
+    if (pc == null || busy) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      busy = true;
+      wanted = on;
+    });
+    await guard(context, () => s.applyPcMode(pc, on ? 'tv' : 'desk'));
+    if (mounted) {
+      setState(() {
+        busy = false;
+        wanted = null;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<HomeStore>();
+    final pc = s.device(widget.tv.pcId);
+    if (pc == null || !s.hasAgent(pc)) return const SizedBox.shrink();
+    final on = wanted ?? s.currentPcMode(pc) == 'tv';
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: GestureDetector(
+        onTap: () => _set(!on),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: _key,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                CupertinoIcons.tv,
+                color: CupertinoColors.white,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'TV seule',
+                  style: TextStyle(
+                    color: CupertinoColors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (busy)
+                const CupertinoActivityIndicator()
+              else
+                CupertinoSwitch(
+                  value: on,
+                  activeTrackColor: CupertinoColors.activeGreen,
+                  onChanged: _set,
+                ),
+            ],
+          ),
         ),
       ),
     );
