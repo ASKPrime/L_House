@@ -113,6 +113,9 @@ class AgentClient {
   Future<void> arrangeDesk(String main, String left) =>
       _call('POST', '/layout/desk', {'main': main, 'left': left});
 
+  /// Chaque écran à sa fréquence maximale (Windows).
+  Future<void> maxRefresh() => _call('POST', '/displays/max-refresh', {});
+
   Future<void> setMode(String id, int w, int h, int hz) =>
       _call('POST', '/displays/$id/mode', {'width': w, 'height': h, 'hz': hz});
 

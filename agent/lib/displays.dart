@@ -631,3 +631,39 @@ void arrangeDesk(String mainId, String leftId) {
   place(left, -leftW, ((mw.height - leftH) / 2).round(), false, portrait: true);
   _u.change(nullptr, nullptr, nullptr, 0, nullptr); // applique le tout
 }
+
+/// Met chaque écran allumé à sa fréquence maximale pour sa résolution
+/// actuelle (144 Hz pour le 27" et le 24", 120 Hz pour la TV…). Renvoie les
+/// changements faits, ex. ["DISPLAY1 60→144"].
+List<String> maxRefreshAll() {
+  final done = <String>[];
+  final seen = <String>{};
+  for (final d in listDisplays(details: true)) {
+    if (!d.active || d.gdi.isEmpty || !seen.add(d.gdi)) continue;
+    final cur = d.mode;
+    if (cur == null) continue;
+    var best = 0;
+    for (final m in d.modes) {
+      final same =
+          (m.width == cur.width && m.height == cur.height) ||
+          (m.width == cur.height && m.height == cur.width); // portrait
+      if (same && m.hz > best) best = m.hz;
+    }
+    if (best <= cur.hz) continue;
+    using((arena) {
+      final name = d.gdi.toNativeUtf16(allocator: arena);
+      final b = arena<Uint8>(_devModeSize);
+      final bd = ByteData.sublistView(b.asTypedList(_devModeSize));
+      bd.setUint16(68, _devModeSize, Endian.little);
+      if (_u.enumSettings(name, 0xffffffff, b) == 0) return;
+      bd.setUint32(184, best, Endian.little);
+      bd.setUint32(72, 0x400000, Endian.little); // DM_DISPLAYFREQUENCY
+      // CDS_UPDATEREGISTRY | CDS_NORESET : appliqué en une fois plus bas.
+      if (_u.change(name, b, nullptr, 0x1 | 0x10000000, nullptr) == 0) {
+        done.add('${d.name} ${cur.hz}→$best Hz');
+      }
+    });
+  }
+  if (done.isNotEmpty) _u.change(nullptr, nullptr, nullptr, 0, nullptr);
+  return done;
+}

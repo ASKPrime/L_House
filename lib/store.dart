@@ -360,7 +360,19 @@ class HomeStore extends ChangeNotifier {
   Future<void> setDisplay(Device pc, String displayId, bool on) async {
     await agent(pc).setDisplay(displayId, on);
     await Future.delayed(const Duration(milliseconds: 800));
+    await _maxRefresh(pc);
     await loadDisplays(pc);
+  }
+
+  /// Après chaque changement d'écrans : fréquence max partout (Windows
+  /// repasse souvent à 60 Hz quand un écran se rallume ou se duplique).
+  Future<void> _maxRefresh(Device pc) async {
+    try {
+      await Future.delayed(const Duration(milliseconds: 600));
+      await agent(pc).maxRefresh();
+    } catch (_) {
+      // Ancien agent ou Mac : sans effet.
+    }
   }
 
   Future<void> setDisplayMode(
@@ -555,6 +567,7 @@ class HomeStore extends ChangeNotifier {
           await a.setDisplay(d.id, false);
           await Future.delayed(const Duration(milliseconds: 700));
         }
+        await _maxRefresh(pc);
         await loadDisplays(pc);
         if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
         return;
@@ -611,6 +624,7 @@ class HomeStore extends ChangeNotifier {
       } else if (mons.length >= 2) {
         await a.arrangeDesk(main.id, mons[1].id);
       }
+      await _maxRefresh(pc);
       await loadDisplays(pc);
     } on ModeException {
       rethrow;

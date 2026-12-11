@@ -106,6 +106,8 @@ Future<void> handle(HttpRequest req, String token) async {
       case ('POST', ['displays', final id, 'clone']):
         cloneDisplay(id, json['of'] as String);
         send({'ok': true});
+      case ('POST', ['displays', 'max-refresh']) when !isMac:
+        send({'ok': true, 'changed': maxRefreshAll()});
       case ('POST', ['layout', 'desk']):
         arrangeDesk(json['main'] as String, json['left'] as String);
         send({'ok': true});
