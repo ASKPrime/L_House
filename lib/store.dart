@@ -567,6 +567,17 @@ class HomeStore extends ChangeNotifier {
           await a.setDisplay(d.id, false);
           await Future.delayed(const Duration(milliseconds: 700));
         }
+        // TV seule : toujours en 2K (2560×1440) à 120 Hz ; 1080p 120 Hz si
+        // la TV ne propose pas le 1440p.
+        try {
+          await a.setMode(id, 2560, 1440, 120);
+        } catch (_) {
+          try {
+            await a.setMode(id, 1920, 1080, 120);
+          } catch (e) {
+            problems.add('TV en 2K 120 Hz : $e');
+          }
+        }
         await _maxRefresh(pc);
         await loadDisplays(pc);
         if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
