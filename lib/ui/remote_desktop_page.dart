@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../models.dart';
 import '../net/agent_client.dart';
 import '../store.dart';
+import '../system_keys.dart';
 import 'common.dart';
 import 'live_screen.dart';
 
@@ -48,6 +49,8 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     super.initState();
     displayId = widget.displayId;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    SystemKeys.onCombo = _onCombo;
+    SystemKeys.capture(control);
     // Mac : sans « Accessibilité », la souris et le clavier sont ignorés.
     s
         .agent(pc)
@@ -65,6 +68,8 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
 
   @override
   void dispose() {
+    SystemKeys.capture(false);
+    SystemKeys.onCombo = null;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _keys.dispose();
     _text.dispose();
@@ -114,6 +119,8 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
       if (e is KeyUpEvent && _altAlone) {
         _altAlone = false;
         setState(() => control = !control);
+        // Main rendue : Win, Alt+Tab, ⌘Tab… reviennent à cet ordinateur.
+        SystemKeys.capture(control);
         HapticFeedback.selectionClick();
       }
       return KeyEventResult.handled;
@@ -124,13 +131,14 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     }
     if (!control || _modifierKeys.contains(k)) return KeyEventResult.handled;
     final hw = HardwareKeyboard.instance;
-    final toWindows = !pc.model.toLowerCase().contains('mac');
     final vk = _vk[k];
+    // Sur Mac : ⌘ = Ctrl (⌘C copie sur le PC), ⌃ = touche Windows.
+    // L'agent du Mac fait l'inverse : Ctrl = ⌘, Windows = ⌃.
+    final mac = Platform.isMacOS;
     final mods = <int>[
-      if (hw.isControlPressed) 0x11,
+      if (hw.isControlPressed) mac ? 0x5B : 0x11,
       if (hw.isAltPressed) 0x12,
-      // ⌘ du Mac = Ctrl sur le PC (⌘C copie, ⌘V colle…).
-      if (hw.isMetaPressed) toWindows && Platform.isMacOS ? 0x11 : 0x5B,
+      if (hw.isMetaPressed) mac ? 0x11 : 0x5B,
     ];
     if (vk != null || mods.isNotEmpty) {
       final label = k.keyLabel;
@@ -162,8 +170,27 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     LogicalKeyboardKey.end: 0x23,
     LogicalKeyboardKey.pageUp: 0x21,
     LogicalKeyboardKey.pageDown: 0x22,
+    LogicalKeyboardKey.insert: 0x2D,
+    LogicalKeyboardKey.f1: 0x70,
+    LogicalKeyboardKey.f2: 0x71,
+    LogicalKeyboardKey.f3: 0x72,
+    LogicalKeyboardKey.f4: 0x73,
     LogicalKeyboardKey.f5: 0x74,
+    LogicalKeyboardKey.f6: 0x75,
+    LogicalKeyboardKey.f7: 0x76,
+    LogicalKeyboardKey.f8: 0x77,
+    LogicalKeyboardKey.f9: 0x78,
+    LogicalKeyboardKey.f10: 0x79,
+    LogicalKeyboardKey.f11: 0x7A,
+    LogicalKeyboardKey.f12: 0x7B,
   };
+
+  /// Raccourci système intercepté par le code natif (Win, Alt+Tab, ⌘Tab…).
+  void _onCombo(int vk, List<int> mods) {
+    _altAlone = false; // Alt+Tab ne doit pas rendre la main
+    if (!control) return;
+    _send({'type': 'key', 'vk': vk, 'mods': mods});
+  }
 
   @override
   Widget build(BuildContext context) {

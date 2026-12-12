@@ -393,12 +393,12 @@ const _vkToMac = {
   0x76: 98, 0x77: 100, 0x78: 101, 0x79: 109, 0x7A: 103, 0x7B: 111, // F7–F12
 };
 
-/// Ctrl et Windows deviennent ⌘ (Ctrl+C copie aussi sur Mac).
+/// Ctrl devient ⌘ (Ctrl+C copie aussi sur Mac) et Windows devient ⌃.
 const _modFlag = {
   0x10: 0x20000, // Maj
   0x11: 0x100000, // Ctrl → ⌘
   0x12: 0x80000, // Alt → ⌥
-  0x5B: 0x100000, // Windows → ⌘
+  0x5B: 0x40000, // Windows → ⌃
 };
 
 void macPressKey(int vk, {List<int> modifiers = const []}) {
