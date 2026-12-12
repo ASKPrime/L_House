@@ -114,7 +114,9 @@ class AgentClient {
       _call('POST', '/layout/desk', {'main': main, 'left': left});
 
   /// Chaque écran à sa fréquence maximale (Windows).
-  Future<void> maxRefresh() => _call('POST', '/displays/max-refresh', {});
+  /// [caps] : fréquence maximale par écran (id → Hz).
+  Future<void> maxRefresh([Map<String, int> caps = const {}]) =>
+      _call('POST', '/displays/max-refresh', {'caps': caps});
 
   Future<void> setMode(String id, int w, int h, int hz) =>
       _call('POST', '/displays/$id/mode', {'width': w, 'height': h, 'hz': hz});

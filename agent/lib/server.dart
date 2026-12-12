@@ -107,7 +107,11 @@ Future<void> handle(HttpRequest req, String token) async {
         cloneDisplay(id, json['of'] as String);
         send({'ok': true});
       case ('POST', ['displays', 'max-refresh']) when !isMac:
-        send({'ok': true, 'changed': maxRefreshAll()});
+        final caps = <String, int>{
+          for (final e in ((json['caps'] as Map?) ?? const {}).entries)
+            '${e.key}': (e.value as num).toInt(),
+        };
+        send({'ok': true, 'changed': maxRefreshAll(caps)});
       case ('POST', ['layout', 'desk']):
         arrangeDesk(json['main'] as String, json['left'] as String);
         send({'ok': true});

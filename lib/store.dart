@@ -377,7 +377,9 @@ class HomeStore extends ChangeNotifier {
   Future<void> _maxRefresh(Device pc) async {
     try {
       await Future.delayed(const Duration(milliseconds: 600));
-      await agent(pc).maxRefresh();
+      // Le 24" (second écran) scintille à 144 Hz : 120 Hz pour lui.
+      final mons = pcMonitors(pc);
+      await agent(pc).maxRefresh({if (mons.length >= 2) mons[1].id: 120});
     } catch (_) {
       // Ancien agent ou Mac : sans effet.
     }

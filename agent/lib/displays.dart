@@ -668,7 +668,7 @@ void arrangeDesk(String mainId, String leftId) {
 /// Met chaque écran allumé à sa fréquence maximale pour sa résolution
 /// actuelle (144 Hz pour le 27" et le 24", 120 Hz pour la TV…). Renvoie les
 /// changements faits, ex. ["DISPLAY1 60→144"].
-List<String> maxRefreshAll() {
+List<String> maxRefreshAll([Map<String, int> caps = const {}]) {
   final done = <String>[];
   final seen = <String>{};
   for (final d in listDisplays(details: true)) {
@@ -682,9 +682,12 @@ List<String> maxRefreshAll() {
           (m.width == cur.height && m.height == cur.width); // portrait
       // Plafond 144 Hz : au-delà, ce sont souvent des modes « overclock »
       // annoncés par l'écran mais instables (scintillement).
-      if (same && m.hz > best && m.hz <= 144) best = m.hz;
+      // Plafond par écran demandé par l'app (24" à 120 Hz : il scintille
+      // à 144).
+      final cap = caps[d.id] ?? 144;
+      if (same && m.hz > best && m.hz <= cap) best = m.hz;
     }
-    if (best <= cur.hz) continue;
+    if (best == 0 || best == cur.hz) continue;
     using((arena) {
       final name = d.gdi.toNativeUtf16(allocator: arena);
       final b = arena<Uint8>(_devModeSize);
