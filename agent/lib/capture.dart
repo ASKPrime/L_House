@@ -82,8 +82,10 @@ final _stretchBlt = _gdi32.lookupFunction<_StretchBltC, _StretchBlt>(
 );
 final _getDIBits = _gdi32.lookupFunction<_GetDIBitsC, _GetDIBits>('GetDIBits');
 
-/// Agent en priorité basse : les jeux passent toujours avant la capture.
-void lowerProcessPriority() {
+/// Agent en priorité basse hors prise en main : les jeux passent avant.
+void lowerProcessPriority() => setProcessPriority(low: true);
+
+void setProcessPriority({required bool low}) {
   try {
     final k = DynamicLibrary.open('kernel32.dll');
     final cur = k.lookupFunction<IntPtr Function(), int Function()>(
@@ -93,7 +95,8 @@ void lowerProcessPriority() {
         .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
           'SetPriorityClass',
         );
-    set(cur(), 0x4000); // BELOW_NORMAL_PRIORITY_CLASS
+    // BELOW_NORMAL_PRIORITY_CLASS / NORMAL_PRIORITY_CLASS
+    set(cur(), low ? 0x4000 : 0x20);
   } catch (_) {}
 }
 

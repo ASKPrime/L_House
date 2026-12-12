@@ -339,33 +339,47 @@ Future<void> stream(HttpRequest req, String id) async {
     _streams.remove(_streams.keys.first)?.call();
   }
   final worker = await CaptureWorker.start();
+  _streamCountChanged(1);
   var macNative = true;
-  while (open) {
-    final started = DateTime.now();
+
+  Future<Uint8List?> grab() async {
     final rect = displayRect(id);
-    if (rect == null) {
-      await Future.delayed(const Duration(seconds: 1));
-      continue;
-    }
-    try {
-      Uint8List jpeg;
-      if (isMac) {
-        // Capture native ; à défaut, l'ancienne méthode (lente) à 4 i/s.
-        jpeg = macNative
-            ? await worker.captureMac(int.parse(id), width, quality).catchError(
-                (Object e) {
-                  if ('$e'.contains('Enregistrement')) throw e;
-                  macNative = false;
-                  return macCaptureJpeg(id, width, quality);
-                },
-              )
-            : await macCaptureJpeg(id, width, quality);
-        if (!macNative) {
-          await Future.delayed(const Duration(milliseconds: 200));
-        }
-      } else {
-        jpeg = await worker.capture(rect, width, quality);
+    if (rect == null) return null;
+    if (!isMac) return worker.capture(rect, width, quality);
+    // Capture native ; à défaut, l'ancienne méthode (lente).
+    if (macNative) {
+      try {
+        return await worker.captureMac(int.parse(id), width, quality);
+      } catch (e) {
+        if ('$e'.contains('Enregistrement')) rethrow;
+        macNative = false;
       }
+    }
+    return macCaptureJpeg(id, width, quality);
+  }
+
+  // Image suivante capturée pendant l'envoi de la précédente : la capture
+  // et le réseau ne s'attendent plus, le flux est plus régulier.
+  final frame = Duration(microseconds: 1000000 ~/ fps);
+  var started = DateTime.now();
+  // Erreur d'une capture lancée d'avance : récupérée au tour suivant, jamais
+  // « non gérée » (ce qui arrêterait l'agent).
+  Future<Uint8List?> ahead() => grab()..ignore();
+  var next = ahead();
+  while (open) {
+    try {
+      final jpeg = await next;
+      if (jpeg == null) {
+        await Future.delayed(const Duration(seconds: 1));
+        started = DateTime.now();
+        next = ahead();
+        continue;
+      }
+      // Cadence : on lance la prochaine capture à l'heure prévue.
+      final wait = frame - DateTime.now().difference(started);
+      if (wait > Duration.zero) await Future.delayed(wait);
+      started = DateTime.now();
+      next = ahead();
       res.add(
         ascii.encode(
           '--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n',
@@ -378,10 +392,11 @@ Future<void> stream(HttpRequest req, String id) async {
     } catch (_) {
       break;
     }
-    final wait =
-        1000 ~/ fps - DateTime.now().difference(started).inMilliseconds;
-    if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
   }
+  try {
+    await next.timeout(const Duration(seconds: 2));
+  } catch (_) {}
+  _streamCountChanged(-1);
   worker.close();
   if (_streams[key] == stop) _streams.remove(key);
   try {
@@ -391,6 +406,14 @@ Future<void> stream(HttpRequest req, String id) async {
 
 /// Flux en cours : « client|écran » → arrêt.
 final _streams = <String, void Function()>{};
+
+/// Priorité normale pendant une prise en main (flux fluide), basse sinon
+/// (les jeux passent avant).
+var _activeStreams = 0;
+void _streamCountChanged(int delta) {
+  _activeStreams = max(0, _activeStreams + delta);
+  if (!isMac) setProcessPriority(low: _activeStreams == 0);
+}
 
 // ---------- Souris et clavier ----------
 
