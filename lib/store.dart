@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding, AppLifecycleState;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_agent.dart';
@@ -75,7 +76,14 @@ class HomeStore extends ChangeNotifier {
     notifyListeners();
     _linkLocalAgent();
     refreshAll();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => refreshAll());
+    // App en arrière-plan (jeu au premier plan) : actualisation espacée.
+    var ticks = 0;
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      ticks++;
+      final fg =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (fg || ticks % 6 == 0) refreshAll();
+    });
   }
 
   Future<void> save() async {
@@ -721,7 +729,7 @@ class HomeStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Images de l'écran de la TV, environ une par seconde, tant qu'on écoute.
+  /// Images de l'écran de la TV, une toutes les 2 s, tant qu'on écoute.
   Stream<Uint8List> tvFrames(Device tv) {
     var stopped = false;
     late StreamController<Uint8List> ctrl;
@@ -750,7 +758,8 @@ class HomeStore extends ChangeNotifier {
           final png = await conn.screenshot();
           _setImageState(tv, null);
           if (png.length > 100 && !stopped) ctrl.add(png);
-          final wait = 900 - DateTime.now().difference(started).inMilliseconds;
+          final wait =
+              1900 - DateTime.now().difference(started).inMilliseconds;
           if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
         } catch (_) {
           conn?.close();

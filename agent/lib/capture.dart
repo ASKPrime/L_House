@@ -82,6 +82,21 @@ final _stretchBlt = _gdi32.lookupFunction<_StretchBltC, _StretchBlt>(
 );
 final _getDIBits = _gdi32.lookupFunction<_GetDIBitsC, _GetDIBits>('GetDIBits');
 
+/// Agent en priorité basse : les jeux passent toujours avant la capture.
+void lowerProcessPriority() {
+  try {
+    final k = DynamicLibrary.open('kernel32.dll');
+    final cur = k.lookupFunction<IntPtr Function(), int Function()>(
+      'GetCurrentProcess',
+    );
+    final set = k
+        .lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
+          'SetPriorityClass',
+        );
+    set(cur(), 0x4000); // BELOW_NORMAL_PRIORITY_CLASS
+  } catch (_) {}
+}
+
 /// Coordonnées en pixels physiques : à appeler une fois au démarrage.
 void enableDpiAwareness() {
   try {

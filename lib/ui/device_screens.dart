@@ -137,17 +137,43 @@ class _TvImage extends StatefulWidget {
   State<_TvImage> createState() => _TvImageState();
 }
 
-class _TvImageState extends State<_TvImage> {
+class _TvImageState extends State<_TvImage> with WidgetsBindingObserver {
   Stream<Uint8List>? _frames;
   Uint8List? _last;
+  bool _visible = true;
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Application en arrière-plan (jeu au premier plan) : plus d'image de la TV.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    setState(_sync);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final visible = TickerMode.valuesOf(context).enabled;
-    if (visible && _frames == null) {
+    _visible = TickerMode.valuesOf(context).enabled;
+    _sync();
+  }
+
+  void _sync() {
+    final want = _visible && _foreground;
+    if (want && _frames == null) {
       _frames = context.read<HomeStore>().tvFrames(widget.tv);
-    } else if (!visible) {
+    } else if (!want) {
       _frames = null;
     }
   }
@@ -157,7 +183,13 @@ class _TvImageState extends State<_TvImage> {
     final state = context.watch<HomeStore>().tvImageState[widget.tv.id];
     Widget body(Uint8List? img) {
       if (img != null) {
-        return Image.memory(img, fit: BoxFit.cover, gaplessPlayback: true);
+        // Décodée en petit : la capture de la TV est en 4K.
+        return Image.memory(
+          img,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          cacheWidth: 480,
+        );
       }
       if (state == 'approve') {
         return const Center(

@@ -406,6 +406,31 @@ class DisplayInfo {
   };
 }
 
+// Modes et diagonale changent rarement : les relire à chaque actualisation
+// interrogeait le pilote graphique et pouvait faire saccader les jeux.
+final _modesCache = <String, (String, List<DisplayMode>, DateTime)>{};
+final _inchesCache = <String, int?>{};
+
+List<DisplayMode> _cachedModes(String key, String gdi) {
+  final c = _modesCache[key];
+  if (c != null &&
+      c.$1 == gdi &&
+      DateTime.now().difference(c.$3) < const Duration(minutes: 10)) {
+    return c.$2;
+  }
+  final m = availableModes(gdi);
+  _modesCache[key] = (gdi, m, DateTime.now());
+  return m;
+}
+
+int? _cachedInches(String key, Uint8List ref) =>
+    _inchesCache.containsKey(key)
+    ? _inchesCache[key]
+    : (_inchesCache[key] = _inches(ref));
+
+/// À appeler après un changement d'écrans (résolution, activation…).
+void forgetDisplayCache() => _modesCache.clear();
+
 /// Tous les écrans branchés (actifs ou non).
 List<DisplayInfo> listDisplays({bool details = true}) {
   final cfg = DisplayConfig.query(qdcAllPaths);
@@ -429,8 +454,8 @@ List<DisplayInfo> listDisplays({bool details = true}) {
         ref.outputTechnology,
         gdi,
         mode,
-        gdi.isEmpty || !details ? const [] : availableModes(gdi),
-        details ? _inches(ref) : null,
+        gdi.isEmpty || !details ? const [] : _cachedModes(entry.key, gdi),
+        details ? _cachedInches(entry.key, ref) : null,
       ),
     );
   }
@@ -472,6 +497,7 @@ int _applySafe(List<Uint8List> paths, DisplayConfig cfg) {
 }
 
 void setDisplayActive(String id, bool enable) {
+  forgetDisplayCache();
   final cfg = DisplayConfig.query(qdcAllPaths);
   final active = cfg.paths.where((p) => p.isActive).toList();
   if (!enable) {
@@ -506,6 +532,7 @@ void setDisplayActive(String id, bool enable) {
 }
 
 void setResolution(String id, int width, int height, int hz) {
+  forgetDisplayCache();
   final d = listDisplays().where((d) => d.id == id).firstOrNull;
   if (d == null || !d.active) throw DisplayException('Écran inactif');
   using((arena) {
@@ -531,6 +558,7 @@ void setResolution(String id, int width, int height, int hz) {
 
 /// Duplique l'écran [ofId] sur l'écran [id] (ex. le 27" sur la TV).
 void cloneDisplay(String id, String ofId) {
+  forgetDisplayCache();
   final cfg = DisplayConfig.query(qdcAllPaths);
   final active = cfg.paths.where((p) => p.isActive).toList();
   final of = active.where((p) => p.targetKey == ofId).firstOrNull;
@@ -575,6 +603,7 @@ void cloneDisplay(String id, String ofId) {
 /// Disposition « bureau » : [mainId] principal en (0, 0), [leftId] collé à
 /// sa gauche et centré verticalement.
 void arrangeDesk(String mainId, String leftId) {
+  forgetDisplayCache();
   final list = listDisplays(details: false);
   final main = list.where((d) => d.id == mainId).firstOrNull;
   final left = list.where((d) => d.id == leftId).firstOrNull;

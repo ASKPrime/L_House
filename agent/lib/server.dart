@@ -291,7 +291,7 @@ final _rects = <String, (Rect, DateTime)>{};
 
 Rect? displayRect(String id) {
   final cached = _rects[id];
-  if (cached != null && DateTime.now().difference(cached.$2).inSeconds < 3) {
+  if (cached != null && DateTime.now().difference(cached.$2).inSeconds < 10) {
     return cached.$1;
   }
   if (isMac) {
@@ -326,6 +326,18 @@ Future<void> stream(HttpRequest req, String id) async {
   res.headers.set('cache-control', 'no-cache');
   var open = true;
   unawaited(res.done.then((_) => open = false, onError: (_) => open = false));
+  // Un seul flux par appareil et par écran : une reconnexion remplace
+  // l'ancien flux au lieu de s'y ajouter (plusieurs captures en parallèle
+  // ralentissaient les jeux).
+  final client = req.connectionInfo?.remoteAddress.address ?? '?';
+  final key = '$client|$id';
+  _streams.remove(key)?.call();
+  void stop() => open = false;
+  _streams[key] = stop;
+  // Et jamais plus de 3 flux en tout.
+  while (_streams.length > 3) {
+    _streams.remove(_streams.keys.first)?.call();
+  }
   final worker = await CaptureWorker.start();
   var macNative = true;
   while (open) {
@@ -371,10 +383,14 @@ Future<void> stream(HttpRequest req, String id) async {
     if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
   }
   worker.close();
+  if (_streams[key] == stop) _streams.remove(key);
   try {
     await res.close();
   } catch (_) {}
 }
+
+/// Flux en cours : « client|écran » → arrêt.
+final _streams = <String, void Function()>{};
 
 // ---------- Souris et clavier ----------
 
@@ -519,7 +535,10 @@ void exitWithApp() {
 }
 
 Future<HttpServer> startAgent() async {
-  if (!isMac) enableDpiAwareness();
+  if (!isMac) {
+    enableDpiAwareness();
+    lowerProcessPriority();
+  }
   final token = await loadToken();
   final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
   server.listen((req) {
