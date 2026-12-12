@@ -36,6 +36,26 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
   // Alt (Windows) / Option (Mac) seul : prendre ou rendre la main.
   bool control = true;
   bool _altAlone = false;
+  // Bouton ⌘ : raccourcis système (Win, Alt+Tab, Alt+F4, ⌘Tab…) envoyés à
+  // l'ordinateur contrôlé. Coupé par défaut.
+  bool shortcuts = false;
+
+  Future<void> _toggleShortcuts() async {
+    setState(() => shortcuts = !shortcuts);
+    final ok = await _syncShortcuts();
+    if (shortcuts && !ok && mounted) {
+      setState(() => shortcuts = false);
+      showMessage(
+        context,
+        'Raccourcis indisponibles',
+        Platform.isMacOS
+            ? 'Autorise L House dans Réglages Système › Confidentialité et sécurité › Accessibilité.'
+            : 'Les raccourcis système ne peuvent pas être interceptés ici.',
+      );
+    }
+  }
+
+  Future<bool> _syncShortcuts() => SystemKeys.capture(shortcuts && control);
   double _panAcc = 0;
 
   // Un caractère toujours présent : son effacement = touche Retour arrière.
@@ -50,7 +70,6 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
     displayId = widget.displayId;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemKeys.onCombo = _onCombo;
-    SystemKeys.capture(control);
     // Mac : sans « Accessibilité », la souris et le clavier sont ignorés.
     s
         .agent(pc)
@@ -120,7 +139,7 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
         _altAlone = false;
         setState(() => control = !control);
         // Main rendue : Win, Alt+Tab, ⌘Tab… reviennent à cet ordinateur.
-        SystemKeys.capture(control);
+        _syncShortcuts();
         HapticFeedback.selectionClick();
       }
       return KeyEventResult.handled;
@@ -413,6 +432,12 @@ class _RemoteDesktopPageState extends State<RemoteDesktopPage> {
                         () => setState(() => keyboard = !keyboard),
                         selected: keyboard,
                       ),
+                      if (isDesktop)
+                        _ToolButton(
+                          CupertinoIcons.command,
+                          _toggleShortcuts,
+                          selected: shortcuts,
+                        ),
                       _ToolButton(
                         CupertinoIcons.chevron_up,
                         () => _send({'type': 'scroll', 'delta': 3}),
