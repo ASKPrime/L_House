@@ -423,7 +423,8 @@ class AndroidTvRemote {
         _set(
           TvState(
             connected: true,
-            isOn: _state.isOn,
+            // Une app qui s'ouvre : la TV est forcément allumée.
+            isOn: true,
             volume: _state.volume,
             volumeMax: _state.volumeMax,
             muted: _state.muted,

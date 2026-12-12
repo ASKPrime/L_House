@@ -231,6 +231,16 @@ class HomeStore extends ChangeNotifier {
         if (!ok && r != null && !r.isConnected) tvs.remove(d.id);
         if (ok && d.paired && (r == null || !r.isConnected)) {
           unawaited(connectTv(d).then((_) {}, onError: (_) {}));
+        } else if (ok && d.paired && tvs[d.id]?.isOn == false) {
+          // « En veille » alors que la TV répond : elle n'envoie pas toujours
+          // son rallumage à toutes les connexions ouvertes (le Mac restait
+          // bloqué sur « En veille »). Une connexion neuve redonne l'état réel.
+          unawaited(
+            r!
+                .disconnect()
+                .then((_) => connectTv(d))
+                .then((_) {}, onError: (_) {}),
+          );
         }
       case DeviceKind.computer:
         // Ports courants Windows (SMB, RPC, RDP) et Mac (SSH, partage d'écran).
