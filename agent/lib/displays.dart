@@ -347,7 +347,11 @@ List<DisplayMode> availableModes(String gdi) {
       final bpp = ByteData.sublistView(
         b.asTypedList(_devModeSize),
       ).getUint32(168, Endian.little);
-      if (bpp != 32 || m.width < 800) continue;
+      final flags = ByteData.sublistView(
+        b.asTypedList(_devModeSize),
+      ).getUint32(180, Endian.little);
+      // Modes entrelacés : listés par certains écrans, ils font scintiller.
+      if (bpp != 32 || m.width < 800 || flags & 0x2 != 0) continue;
       if (seen.add('${m.width}x${m.height}@${m.hz}')) {
         out.add(DisplayMode(m.width, m.height, m.hz));
       }
@@ -676,7 +680,9 @@ List<String> maxRefreshAll() {
       final same =
           (m.width == cur.width && m.height == cur.height) ||
           (m.width == cur.height && m.height == cur.width); // portrait
-      if (same && m.hz > best) best = m.hz;
+      // Plafond 144 Hz : au-delà, ce sont souvent des modes « overclock »
+      // annoncés par l'écran mais instables (scintillement).
+      if (same && m.hz > best && m.hz <= 144) best = m.hz;
     }
     if (best <= cur.hz) continue;
     using((arena) {
