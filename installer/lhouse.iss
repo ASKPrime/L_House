@@ -38,6 +38,7 @@ Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"
 Source: "..\build\windows\x64\runner\Release\maison.exe"; DestDir: "{app}"; DestName: "L House.exe"; Flags: ignoreversion
 Source: "..\build\windows\x64\runner\Release\*"; Excludes: "maison.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\MaisonAgent.exe"; DestDir: "{app}"; DestName: "L House Agent.exe"; Flags: ignoreversion
+Source: "..\lhcapture.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\L House"; Filename: "{app}\L House.exe"
