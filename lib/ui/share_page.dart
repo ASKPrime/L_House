@@ -208,14 +208,13 @@ class _SharePageState extends State<SharePage> {
 
     if (!_desktop) return page;
     return DropTarget(
-      acceptedKinds: const {DropItemKind.file},
-      onEnter: (_) => setState(() => _hover = true),
-      onLeave: () => setState(() => _hover = false),
-      onDrop: (d) {
+      onDragEntered: (_) => setState(() => _hover = true),
+      onDragExited: (_) => setState(() => _hover = false),
+      onDragDone: (d) {
         setState(() => _hover = false);
         final files = <ShareFile>[
-          for (final item in d.items.whereType<DropFileItem>())
-            if (item.localPath != null) ShareFile.path(item.localPath!),
+          for (final item in d.files.whereType<DropItemFile>())
+            ShareFile.path(item.path),
         ];
         // Le choix de l'appareil se fait après le dépôt.
         Future.microtask(() => _dropped(files));
