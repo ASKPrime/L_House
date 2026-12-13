@@ -6,6 +6,7 @@
 // Compilation : cl /O2 /LD /EHsc lhcapture.cpp d3d11.lib dxgi.lib
 //               windowscodecs.lib ole32.lib oleaut32.lib /Fe:lhcapture.dll
 
+#define NOMINMAX
 #include <windows.h>
 #include <objbase.h>
 #include <oleauto.h>
