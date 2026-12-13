@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -22,7 +21,6 @@ class SharePage extends StatefulWidget {
 
 class _SharePageState extends State<SharePage> {
   Timer? _timer;
-  bool _hover = false;
 
   bool get _desktop => !isPhoneApp;
 
@@ -75,36 +73,6 @@ class _SharePageState extends State<SharePage> {
     }
   }
 
-  /// Fichiers glissés sur la fenêtre : choisir l'appareil.
-  Future<void> _dropped(List<ShareFile> files) async {
-    final targets = context.read<ShareCenter>().targets();
-    if (files.isEmpty || targets.isEmpty) return;
-    final t = targets.length == 1
-        ? targets.first
-        : await showCupertinoModalPopup<ShareTarget>(
-            context: context,
-            builder: (ctx) => CupertinoActionSheet(
-              title: Text(
-                files.length == 1
-                    ? 'Envoyer « ${files.first.name} » à…'
-                    : 'Envoyer ${files.length} fichiers à…',
-              ),
-              actions: [
-                for (final t in targets)
-                  CupertinoActionSheetAction(
-                    onPressed: () => Navigator.pop(ctx, t),
-                    child: Text(t.name),
-                  ),
-              ],
-              cancelButton: CupertinoActionSheetAction(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Annuler'),
-              ),
-            ),
-          );
-    if (t != null) await _sendTo(t, files);
-  }
-
   void _openDownloads([String? file]) {
     if (Platform.isWindows) {
       Process.run('explorer', [
@@ -143,8 +111,8 @@ class _SharePageState extends State<SharePage> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
             child: Text(
               _desktop
-                  ? 'Touche un appareil ou glisse des fichiers ici. Ils arrivent '
-                        'dans ses Téléchargements.'
+                  ? 'Touche un appareil pour lui envoyer des fichiers. Ils '
+                        'arrivent dans ses Téléchargements.'
                   : 'Touche un appareil pour lui envoyer des fichiers. Ceux '
                         'qu\'on t\'envoie arrivent dans Téléchargements tant que '
                         'l\'app est ouverte.',
@@ -206,48 +174,7 @@ class _SharePageState extends State<SharePage> {
       ],
     );
 
-    if (!_desktop) return page;
-    return DropTarget(
-      onDragEntered: (_) => setState(() => _hover = true),
-      onDragExited: (_) => setState(() => _hover = false),
-      onDragDone: (d) {
-        setState(() => _hover = false);
-        final files = <ShareFile>[
-          for (final item in d.files.whereType<DropItemFile>())
-            ShareFile.path(item.path),
-        ];
-        // Le choix de l'appareil se fait après le dépôt.
-        Future.microtask(() => _dropped(files));
-      },
-      child: Stack(
-        children: [
-          page,
-          if (_hover)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Container(
-                  margin: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0x330A84FF),
-                    border: Border.all(color: const Color(0xFF0A84FF), width: 2),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      'Dépose pour envoyer',
-                      style: TextStyle(
-                        color: CupertinoColors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+    return page;
   }
 }
 
