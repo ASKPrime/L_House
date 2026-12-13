@@ -56,3 +56,5 @@ Filename: "{app}\L House.exe"; Flags: nowait runasoriginaluser; Check: WizardSil
 Filename: "{sys}\schtasks.exe"; Parameters: "/end /tn MaisonAgent"; Flags: runhidden; RunOnceId: "StopAgent"
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ""L House Agent.exe"""; Flags: runhidden; RunOnceId: "KillAgent"
 Filename: "{app}\L House Agent.exe"; Parameters: "--uninstall"; Flags: runhidden; RunOnceId: "UninstallAgent"
+; Plus de démarrage avec Windows une fois désinstallée.
+Filename: "{sys}\reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v ""L House"" /f"; Flags: runhidden; RunOnceId: "RemoveRun"

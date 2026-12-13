@@ -6,7 +6,68 @@
 #include <set>
 #include <vector>
 
+#include <shellapi.h>
+
 #include "flutter/generated_plugin_registrant.h"
+#include "resource.h"
+
+bool FlutterWindow::start_hidden = false;
+
+// ---------- Application d'arrière-plan ----------
+// Fermer la fenêtre la cache seulement : L House (et l'agent) continuent près
+// de l'horloge, sans rien dessiner. Clic sur l'icône : la fenêtre revient ;
+// clic droit : Ouvrir / Quitter.
+namespace {
+
+constexpr UINT kTrayMessage = WM_APP + 1;
+constexpr UINT kShowMessage = WM_APP + 2;  // envoyé par une 2e ouverture
+bool g_quitting = false;
+UINT g_taskbar_created = 0;
+
+void AddTrayIcon(HWND hwnd) {
+  NOTIFYICONDATAW nid = {};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = hwnd;
+  nid.uID = 1;
+  nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+  nid.uCallbackMessage = kTrayMessage;
+  nid.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  wcscpy_s(nid.szTip, L"L House");
+  Shell_NotifyIconW(NIM_ADD, &nid);
+}
+
+void RemoveTrayIcon(HWND hwnd) {
+  NOTIFYICONDATAW nid = {};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = hwnd;
+  nid.uID = 1;
+  Shell_NotifyIconW(NIM_DELETE, &nid);
+}
+
+void ShowFromTray(HWND hwnd) {
+  ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+  SetForegroundWindow(hwnd);
+}
+
+void TrayMenu(HWND hwnd) {
+  HMENU menu = CreatePopupMenu();
+  AppendMenuW(menu, MF_STRING, 1, L"Ouvrir L House");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, 2, L"Quitter L House");
+  POINT p;
+  GetCursorPos(&p);
+  SetForegroundWindow(hwnd);
+  const int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x,
+                                 p.y, 0, hwnd, nullptr);
+  DestroyMenu(menu);
+  if (cmd == 1) ShowFromTray(hwnd);
+  if (cmd == 2) {
+    g_quitting = true;
+    DestroyWindow(hwnd);
+  }
+}
+
+}  // namespace
 
 // ---------- Raccourcis système pendant la prise en main ----------
 // Crochet clavier bas niveau actif seulement quand l'app le demande et que
@@ -143,8 +204,10 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    if (!start_hidden) this->Show();
   });
+  g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+  AddTrayIcon(GetHandle());
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -155,6 +218,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (GetHandle()) RemoveTrayIcon(GetHandle());
   StopKeyHook();
   g_keys = nullptr;
   g_window = nullptr;
@@ -170,6 +234,38 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  switch (message) {
+    case WM_CLOSE:
+      if (!g_quitting) {
+        ShowWindow(hwnd, SW_HIDE);  // reste en arrière-plan
+        return 0;
+      }
+      break;
+    case WM_QUERYENDSESSION:
+    case WM_ENDSESSION:
+      g_quitting = true;  // arrêt de Windows ou mise à jour
+      break;
+    case kTrayMessage:
+      switch (LOWORD(lparam)) {
+        case WM_LBUTTONUP:
+        case WM_LBUTTONDBLCLK:
+          ShowFromTray(hwnd);
+          return 0;
+        case WM_RBUTTONUP:
+        case WM_CONTEXTMENU:
+          TrayMenu(hwnd);
+          return 0;
+      }
+      return 0;
+    case kShowMessage:
+      ShowFromTray(hwnd);
+      return 0;
+  }
+  if (g_taskbar_created != 0 && message == g_taskbar_created) {
+    AddTrayIcon(hwnd);  // l'Explorateur a redémarré
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
