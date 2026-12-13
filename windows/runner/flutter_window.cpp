@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 #include <shellapi.h>
@@ -208,6 +209,11 @@ bool FlutterWindow::OnCreate() {
   });
   g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
   AddTrayIcon(GetHandle());
+  // Raccourcis globaux, même fenêtre cachée : Ctrl+Alt+J mode jeu,
+  // Ctrl+Alt+B mode bureau, Ctrl+Alt+T TV seule.
+  RegisterHotKey(GetHandle(), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'J');
+  RegisterHotKey(GetHandle(), 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
+  RegisterHotKey(GetHandle(), 3, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'T');
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -259,6 +265,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       return 0;
     case kShowMessage:
       ShowFromTray(hwnd);
+      return 0;
+    case WM_HOTKEY:
+      if (g_keys && wparam >= 1 && wparam <= 3) {
+        const char* modes[] = {"gaming", "desk", "tv"};
+        g_keys->InvokeMethod("hotkey", std::make_unique<flutter::EncodableValue>(
+                                           std::string(modes[wparam - 1])));
+      }
       return 0;
   }
   if (g_taskbar_created != 0 && message == g_taskbar_created) {

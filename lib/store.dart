@@ -14,6 +14,7 @@ import 'net/certificate.dart';
 import 'net/govee.dart';
 import 'net/reachability.dart';
 import 'net/wol.dart';
+import 'system_keys.dart';
 
 /// État central de l'application : pièces, appareils et leur état en direct.
 class HomeStore extends ChangeNotifier {
@@ -75,6 +76,13 @@ class HomeStore extends ChangeNotifier {
     loaded = true;
     notifyListeners();
     _linkLocalAgent();
+    // Ctrl+Alt+J / B / T sur le PC : mode jeu, bureau, TV seule.
+    SystemKeys.listenHotkeys((mode) {
+      final pc = hostDevice(devices);
+      if (pc != null && hasAgent(pc)) {
+        unawaited(applyPcMode(pc, mode).catchError((_) {}));
+      }
+    });
     refreshAll();
     // App en arrière-plan (jeu au premier plan) : actualisation espacée.
     var ticks = 0;
@@ -382,6 +390,53 @@ class HomeStore extends ChangeNotifier {
     await loadDisplays(pc);
   }
 
+  /// Sortie son avant le passage sur la TV, pour la remettre en mode bureau.
+  final _audioBeforeTv = <String, String>{};
+
+  bool _tvLikeAudio(String name, Device? tv) {
+    final n = name.toLowerCase();
+    final brand = (tv?.model ?? '').split(' ').first.toLowerCase();
+    return RegExp(r'(^|\W)tv(\W|$)').hasMatch(n) ||
+        ['tcl', 'hisense', 'bravia', 'philips'].any(n.contains) ||
+        (brand.length > 2 && n.contains(brand));
+  }
+
+  /// Mode jeu et TV seule : le son du PC part sur la TV (HDMI). Mode bureau :
+  /// il revient sur la sortie d'avant.
+  Future<void> _audioToTv(Device pc, bool toTv) async {
+    final tv = linkedTv(pc);
+    try {
+      // La sortie HDMI de la TV apparaît quelques secondes après l'écran.
+      for (var i = 0; i < (toTv ? 4 : 1); i++) {
+        final a = await agent(pc).audio();
+        audio[pc.id] = a;
+        final cur = a.current;
+        if (toTv) {
+          final out = a.outputs
+              .where((o) => _tvLikeAudio(o.name, tv))
+              .firstOrNull;
+          if (out == null) {
+            await Future.delayed(const Duration(seconds: 2));
+            continue;
+          }
+          if (out.isDefault) return;
+          if (cur != null && !_tvLikeAudio(cur.name, tv)) {
+            _audioBeforeTv[pc.id] = cur.id;
+          }
+          await agent(pc).setOutput(out.id);
+          return;
+        }
+        if (cur == null || !_tvLikeAudio(cur.name, tv)) return;
+        final back =
+            _audioBeforeTv[pc.id] ??
+            a.outputs.where((o) => !_tvLikeAudio(o.name, tv)).firstOrNull?.id;
+        if (back != null) await agent(pc).setOutput(back);
+      }
+    } catch (_) {
+      // Son inchangé : les écrans, eux, ont bien changé.
+    }
+  }
+
   /// Après chaque changement d'écrans : fréquence max partout (Windows
   /// repasse souvent à 60 Hz quand un écran se rallume ou se duplique).
   Future<void> _maxRefresh(Device pc) async {
@@ -599,6 +654,7 @@ class HomeStore extends ChangeNotifier {
           }
         }
         await _maxRefresh(pc);
+        await _audioToTv(pc, true);
         await loadDisplays(pc);
         if (problems.isNotEmpty) throw ModeException(problems.join('\n'));
         return;
@@ -656,6 +712,7 @@ class HomeStore extends ChangeNotifier {
         await a.arrangeDesk(main.id, mons[1].id);
       }
       await _maxRefresh(pc);
+      await _audioToTv(pc, gaming);
       await loadDisplays(pc);
     } on ModeException {
       rethrow;
@@ -914,6 +971,55 @@ class HomeStore extends ChangeNotifier {
         'content://android.media.tv/passthrough/com.tcl.tvinput%2F.passthroughinput.TvPassThroughService%2FHW$hw',
       );
     }
+  }
+
+  // ---------- Scènes ----------
+
+  /// Soirée : lumières tamisées et chaudes, TV allumée sur [appLink] (YouTube
+  /// par défaut, null = juste allumée). Renvoie ce qui n'a pas marché.
+  Future<List<String>> sceneEvening(String? appLink) async {
+    final problems = <String>[];
+    await Future.wait([
+      for (final l in ofKind(DeviceKind.light).where((l) => l.ip.isNotEmpty))
+        setLight(l, on: true, brightness: 25, kelvin: 2700).catchError(
+          (Object e) => problems.add('${l.name} : $e'),
+        ),
+      () async {
+        final tv = ofKind(
+          DeviceKind.tv,
+        ).where((t) => t.ip.isNotEmpty).firstOrNull;
+        if (tv == null) return;
+        try {
+          if (!await powerOnTv(tv)) throw TvException('associe d\'abord la TV');
+          if (appLink != null) {
+            await Future.delayed(const Duration(seconds: 2));
+            await tvApp(tv, appLink);
+          }
+        } catch (e) {
+          problems.add('TV : ${e is TvException ? e.message : e}');
+        }
+      }(),
+    ]);
+    return problems;
+  }
+
+  /// Tout éteindre : lumières et TV.
+  Future<List<String>> sceneAllOff() async {
+    final problems = <String>[];
+    await Future.wait([
+      for (final l in ofKind(DeviceKind.light).where((l) => l.ip.isNotEmpty))
+        setLight(
+          l,
+          on: false,
+        ).catchError((Object e) => problems.add('${l.name} : $e')),
+      for (final tv in ofKind(DeviceKind.tv).where((t) => t.ip.isNotEmpty))
+        () async {
+          final r = _remotes[tv.id];
+          if (r == null || !r.isConnected || tvState(tv).isOn != true) return;
+          r.sendKey(TvKey.power);
+        }().catchError((Object e) => problems.add('${tv.name} : $e')),
+    ]);
+    return problems;
   }
 
   Future<void> tvApp(Device d, String link) async {
