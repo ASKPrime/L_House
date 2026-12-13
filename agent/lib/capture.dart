@@ -100,6 +100,23 @@ void setProcessPriority({required bool low}) {
   } catch (_) {}
 }
 
+/// Objets GDI ouverts par l'agent (une fuite les fait grimper).
+int gdiObjectCount() {
+  try {
+    final k = DynamicLibrary.open('kernel32.dll');
+    final cur = k.lookupFunction<IntPtr Function(), int Function()>(
+      'GetCurrentProcess',
+    );
+    final f = _user32
+        .lookupFunction<Uint32 Function(IntPtr, Uint32), int Function(int, int)>(
+          'GetGuiResources',
+        );
+    return f(cur(), 0); // GR_GDIOBJECTS
+  } catch (_) {
+    return -1;
+  }
+}
+
 /// Coordonnées en pixels physiques : à appeler une fois au démarrage.
 void enableDpiAwareness() {
   try {

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../local_agent.dart';
 import '../mac_host.dart';
 import '../models.dart';
+import '../net/agent_client.dart';
 import '../store.dart';
 import '../update.dart';
 import 'add_device.dart';
@@ -225,6 +226,11 @@ class SettingsPage extends StatelessWidget {
                       trailing: const Icon(CupertinoIcons.doc_on_doc),
                       onTap: () => Clipboard.setData(ClipboardData(text: code)),
                     ),
+                    CupertinoListTile(
+                      title: const Text('État de l\'agent'),
+                      trailing: const CupertinoListTileChevron(),
+                      onTap: () => _showAgentDiag(context, code),
+                    ),
                     if (Platform.isMacOS) ...[
                       CupertinoListTile(
                         title: const Text('Autoriser l\'écran'),
@@ -299,4 +305,22 @@ Future<void> _editWakeRelay(BuildContext context, HomeStore s) async {
     ),
   );
   if (ok == true) await s.setWakeRelay(ctrl.text);
+}
+
+/// Ce qui tourne dans l'agent de cet ordinateur (à regarder quand il rame).
+Future<void> _showAgentDiag(BuildContext context, String code) async {
+  String text;
+  try {
+    final st = await AgentClient('127.0.0.1', code).status();
+    final d = (st['diag'] as Map?) ?? const {};
+    text = [
+      'Flux vidéo en cours : ${d['streams'] ?? '?'}',
+      'Capture active : ${d['worker'] == true ? 'oui' : 'non'}',
+      'Mémoire de l\'agent : ${d['memoryMb'] ?? '?'} Mo',
+      if (d['gdiObjects'] != null) 'Objets GDI : ${d['gdiObjects']}',
+    ].join('\n');
+  } catch (e) {
+    text = 'Agent injoignable : $e';
+  }
+  if (context.mounted) await showMessage(context, 'État de l\'agent', text);
 }

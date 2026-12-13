@@ -88,6 +88,7 @@ Future<void> handle(HttpRequest req, String token) async {
           'screenOff': isMac && macScreenAsleep(),
           if (isMac) 'canControl': macCanControl(),
           if (isMac) 'canCapture': macCanCapture(),
+          'diag': agentDiagnostics(),
         });
       case ('GET', ['displays']):
         send(
@@ -342,18 +343,19 @@ Future<void> stream(HttpRequest req, String id) async {
   while (_streams.length > 3) {
     _streams.remove(_streams.keys.first)?.call();
   }
-  final worker = await CaptureWorker.start();
   _streamCountChanged(1);
   var macNative = true;
 
   Future<Uint8List?> grab() async {
     final rect = displayRect(id);
     if (rect == null) return null;
-    if (!isMac) return worker.capture(rect, width, quality);
+    if (!isMac) return _withWorker((w) => w.capture(rect, width, quality));
     // Capture native ; à défaut, l'ancienne méthode (lente).
     if (macNative) {
       try {
-        return await worker.captureMac(int.parse(id), width, quality);
+        return await _withWorker(
+          (w) => w.captureMac(int.parse(id), width, quality),
+        );
       } catch (e) {
         if ('$e'.contains('Enregistrement')) rethrow;
         macNative = false;
@@ -401,7 +403,6 @@ Future<void> stream(HttpRequest req, String id) async {
     await next.timeout(const Duration(seconds: 2));
   } catch (_) {}
   _streamCountChanged(-1);
-  worker.close();
   if (_streams[key] == stop) _streams.remove(key);
   try {
     await res.close();
@@ -414,10 +415,61 @@ final _streams = <String, void Function()>{};
 /// Priorité normale pendant une prise en main (flux fluide), basse sinon
 /// (les jeux passent avant).
 var _activeStreams = 0;
+Timer? _idleWorker;
 void _streamCountChanged(int delta) {
   _activeStreams = max(0, _activeStreams + delta);
   if (!isMac) setProcessPriority(low: _activeStreams == 0);
+  _idleWorker?.cancel();
+  // Plus aucun flux depuis 30 s : l'isolate de capture est libéré.
+  if (_activeStreams == 0) {
+    _idleWorker = Timer(const Duration(seconds: 30), () {
+      if (_activeStreams > 0) return;
+      _withWorker<void>((w) async {
+        _sharedWorker = null;
+        w.close();
+      }).catchError((_) {});
+    });
+  }
 }
+
+/// Un seul isolate de capture pour tout l'agent, utilisé à tour de rôle :
+/// avant, chaque connexion en lançait un nouveau (et initialisait GDI+ à
+/// nouveau), et ceux tués en pleine capture laissaient des ressources Windows
+/// derrière eux, ce qui ralentissait le PC après plusieurs prises en main.
+CaptureWorker? _sharedWorker;
+Future<void> _workerQueue = Future.value();
+
+Future<T> _withWorker<T>(Future<T> Function(CaptureWorker w) job) {
+  final result = Completer<T>();
+  final turn = Completer<void>();
+  final previous = _workerQueue;
+  _workerQueue = turn.future;
+  previous.whenComplete(() async {
+    try {
+      final w = _sharedWorker ??= await CaptureWorker.start();
+      result.complete(await job(w).timeout(const Duration(seconds: 5)));
+    } on TimeoutException catch (e, st) {
+      // Capture bloquée : on repart d'un isolate neuf.
+      _sharedWorker?.close();
+      _sharedWorker = null;
+      result.completeError(e, st);
+    } catch (e, st) {
+      result.completeError(e, st);
+    } finally {
+      turn.complete();
+    }
+  });
+  return result.future;
+}
+
+/// Diagnostic affiché dans l'app (Réglages › Ce PC) : de quoi voir ce qui
+/// reste ouvert après une prise en main.
+Map<String, Object> agentDiagnostics() => {
+  'streams': _activeStreams,
+  'worker': _sharedWorker != null,
+  'memoryMb': ProcessInfo.currentRss ~/ (1024 * 1024),
+  if (!isMac) 'gdiObjects': gdiObjectCount(),
+};
 
 // ---------- Souris et clavier ----------
 
