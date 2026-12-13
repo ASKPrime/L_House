@@ -2,6 +2,13 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  // Bouton rouge : la fenêtre se cache, l'app reste (icône de la barre des
+  // menus) et disparaît du Dock jusqu'à sa réouverture.
+  override func close() {
+    orderOut(nil)
+    NSApp.setActivationPolicy(.accessory)
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
