@@ -5,12 +5,14 @@ import 'package:provider/provider.dart';
 
 import 'mac_host.dart';
 import 'models.dart';
+import 'share.dart';
 import 'store.dart';
 import 'ui/common.dart';
 import 'ui/computer_page.dart';
 import 'ui/home_page.dart';
 import 'ui/light_page.dart';
 import 'ui/profile_page.dart';
+import 'ui/share_page.dart';
 import 'ui/splash.dart';
 import 'ui/tv_remote_page.dart';
 import 'ui/update_dialog.dart';
@@ -19,8 +21,16 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   startMacHost();
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => HomeStore()..load(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => HomeStore()..load()),
+        // Créé tout de suite : le téléphone vient chercher ses fichiers même
+        // sans ouvrir l'onglet Partage.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (c) => ShareCenter(c.read<HomeStore>()),
+        ),
+      ],
       child: const MaisonApp(),
     ),
   );
@@ -124,7 +134,6 @@ class RootTabs extends StatelessWidget {
     final s = context.read<HomeStore>();
     final tabs = s.tabDevices;
     if (tabs.isEmpty) return const HomePage();
-    if (tabs.length == 1) return _pageFor(tabs.first);
     return CupertinoTabScaffold(
       backgroundColor: const Color(0x00000000),
       tabBar: CupertinoTabBar(
@@ -138,10 +147,16 @@ class RootTabs extends StatelessWidget {
         items: [
           for (final d in tabs)
             BottomNavigationBarItem(icon: Icon(tabIcon(d)), label: d.name),
+          const BottomNavigationBarItem(
+            icon: Icon(CupertinoIcons.arrow_up_arrow_down_circle),
+            label: 'Partage',
+          ),
         ],
       ),
-      tabBuilder: (ctx, i) =>
-          CupertinoTabView(builder: (_) => _pageFor(tabs[i])),
+      tabBuilder: (ctx, i) => CupertinoTabView(
+        builder: (_) =>
+            i < tabs.length ? _pageFor(tabs[i]) : const SharePage(),
+      ),
     );
   }
 }

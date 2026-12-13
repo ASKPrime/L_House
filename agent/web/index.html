@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="L House">
+<meta name="theme-color" content="#0d0d10">
+<link rel="apple-touch-icon" href="/app/icon.png">
+<link rel="manifest" href="/app/manifest.json">
+<title>L House</title>
+<style>
+  :root {
+    --bg: #0d0d10; --surface: rgba(255,255,255,.07); --surface-hi: rgba(255,255,255,.14);
+    --border: rgba(255,255,255,.08); --text: #fff; --muted: #8e8e93; --blue: #0a84ff;
+    --red: #ff453a; --green: #30d158;
+    --safe-top: env(safe-area-inset-top); --safe-bottom: env(safe-area-inset-bottom);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 16px -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  body { background: radial-gradient(120% 60% at 50% 0%, #1d2233 0%, var(--bg) 70%) fixed; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  input { font: inherit; }
+  .hidden { display: none !important; }
+
+  header { padding: calc(var(--safe-top) + 14px) 20px 6px; }
+  h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.5px; }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 2px; }
+  h2 { font-size: 20px; margin: 22px 20px 10px; }
+  main { padding-bottom: calc(var(--safe-bottom) + 90px); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    margin: 0 16px 10px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 13px 16px; min-height: 52px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .detail { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .check { color: var(--blue); font-weight: 700; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    padding: 16px; text-align: left; min-height: 96px; display: flex; flex-direction: column;
+    justify-content: space-between; }
+  .tile .ic { font-size: 26px; }
+  .tile.danger .ic { color: var(--red); }
+  .tile:active, .row.tap:active { background: var(--surface-hi); }
+  .btn { display: block; width: calc(100% - 32px); margin: 0 16px 10px; padding: 15px;
+    border-radius: 14px; background: var(--blue); font-weight: 700; text-align: center; }
+  .btn.ghost { background: var(--surface); }
+  .bar { height: 5px; border-radius: 3px; background: var(--surface-hi); margin-top: 6px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--blue); width: 0; }
+  .switch { width: 51px; height: 31px; border-radius: 16px; background: #39393d; position: relative;
+    transition: background .2s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+    border-radius: 50%; background: #fff; transition: transform .2s; }
+  .switch.on { background: var(--green); }
+  .switch.on::after { transform: translateX(20px); }
+  .empty { color: var(--muted); margin: 0 20px; font-size: 15px; }
+
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex;
+    padding: 6px 0 calc(var(--safe-bottom) + 4px); background: rgba(20,20,24,.82);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border); z-index: 5; }
+  nav button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 11px; color: #636366; padding: 4px 0; }
+  nav button .ic { font-size: 22px; line-height: 26px; }
+  nav button.active { color: #fff; }
+
+  /* Écran du PC */
+  #screen-wrap { position: relative; margin: 0 8px; border-radius: 12px; overflow: hidden;
+    background: #000; touch-action: none; }
+  #screen { display: block; width: 100%; height: auto; min-height: 160px; pointer-events: none; }
+  #screen-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 15px; text-align: center; padding: 20px; }
+  .toolbar { display: flex; gap: 8px; margin: 10px 8px; flex-wrap: wrap; }
+  .toolbar button { flex: 1; min-width: 64px; padding: 11px 6px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+  .toolbar button.on { background: var(--blue); }
+  #kbd { position: fixed; left: -100px; top: 0; width: 10px; height: 10px; opacity: 0; }
+  .chips { display: flex; gap: 8px; margin: 0 16px 10px; overflow-x: auto; }
+  .chip { padding: 8px 14px; border-radius: 18px; background: var(--surface); white-space: nowrap;
+    font-size: 14px; font-weight: 600; }
+  .chip.on { background: #fff; color: #000; }
+  body.fullscreen header, body.fullscreen nav, body.fullscreen .chips { display: none; }
+  body.fullscreen #screen-wrap { margin: calc(var(--safe-top)) 0 0; border-radius: 0; }
+
+  /* Connexion */
+  #login { padding: calc(var(--safe-top) + 60px) 24px 24px; text-align: center; }
+  #login img { width: 84px; height: 84px; border-radius: 20px; }
+  #login input { width: 100%; padding: 15px; border-radius: 14px; border: 1px solid var(--border);
+    background: var(--surface); color: #fff; text-align: center; letter-spacing: 3px; margin: 22px 0 12px;
+    -webkit-user-select: text; user-select: text; }
+  #login .btn { width: 100%; margin: 0; }
+  #login p { color: var(--muted); font-size: 14px; line-height: 1.4; }
+  #toast { position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 84px); transform: translateX(-50%);
+    background: rgba(60,60,66,.95); padding: 10px 16px; border-radius: 14px; font-size: 14px;
+    max-width: 90%; text-align: center; z-index: 10; transition: opacity .3s; opacity: 0; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <img src="/app/icon.png" alt="">
+  <h1 style="font-size:28px;margin-top:16px">L House</h1>
+  <p id="login-host"></p>
+  <input id="code" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="Code de l'agent">
+  <button class="btn" id="login-btn">Se connecter</button>
+  <p>Le code est affiché dans L House sur l'ordinateur : Réglages › Code agent.</p>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <h1 id="title">Écran</h1>
+    <div class="sub" id="subtitle"></div>
+  </header>
+  <main>
+    <!-- Écran -->
+    <section data-tab="screen">
+      <div class="chips" id="displays"></div>
+      <div id="screen-wrap">
+        <img id="screen" alt="">
+        <div id="screen-msg">Connexion à l'écran…</div>
+      </div>
+      <div class="toolbar">
+        <button id="t-kbd">⌨︎ Clavier</button>
+        <button id="t-right">Clic droit</button>
+        <button id="t-esc">Échap</button>
+        <button id="t-full">⤢ Agrandir</button>
+      </div>
+      <p class="empty">Touche pour cliquer, glisse pour déplacer, appui long pour un clic droit, deux doigts pour faire défiler.</p>
+      <input id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </section>
+
+    <!-- Partage -->
+    <section data-tab="share" class="hidden">
+      <p class="empty" style="margin-bottom:14px">Les fichiers envoyés arrivent dans les Téléchargements de l'ordinateur.
+        Ceux qu'il t'envoie apparaissent ici : touche pour les enregistrer dans Fichiers.</p>
+      <button class="btn" id="pick">Envoyer des photos ou fichiers</button>
+      <input type="file" id="files" multiple class="hidden">
+      <h2>À recevoir</h2>
+      <div id="inbox"></div>
+      <h2 id="transfers-title" class="hidden">Transferts</h2>
+      <div class="card hidden" id="transfers"></div>
+    </section>
+
+    <!-- Son -->
+    <section data-tab="audio" class="hidden">
+      <h2>Sortie audio</h2>
+      <div class="card" id="outputs"><div class="row"><div class="grow detail">Chargement…</div></div></div>
+      <h2 id="bt-title" class="hidden">Bluetooth</h2>
+      <div class="card hidden" id="bluetooth"></div>
+    </section>
+
+    <!-- Ordinateur -->
+    <section data-tab="pc" class="hidden">
+      <h2>Alimentation</h2>
+      <div class="grid">
+        <button class="tile" data-power="lock"><span class="ic">🔒</span><span>Verrouiller</span></button>
+        <button class="tile" data-power="sleep"><span class="ic">🌙</span><span>Veille</span></button>
+        <button class="tile" data-power="restart"><span class="ic">↻</span><span>Redémarrer</span></button>
+        <button class="tile danger" data-power="shutdown"><span class="ic">⏻</span><span>Éteindre</span></button>
+      </div>
+      <h2 id="mon-title">Écrans</h2>
+      <div class="card" id="monitors"></div>
+      <h2>Cette web app</h2>
+      <button class="btn ghost" id="logout">Se déconnecter</button>
+    </section>
+  </main>
+  <nav>
+    <button data-go="screen" class="active"><span class="ic">🖥︎</span>Écran</button>
+    <button data-go="share"><span class="ic">⇅</span>Partage</button>
+    <button data-go="audio"><span class="ic">♪</span>Son</button>
+    <button data-go="pc"><span class="ic">⏻</span>Ordinateur</button>
+  </nav>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+let token = localStorage.getItem("lh.token") || "";
+let phoneId = localStorage.getItem("lh.phone");
+if (!phoneId) {
+  phoneId = "web" + Math.random().toString(36).slice(2, 12);
+  localStorage.setItem("lh.phone", phoneId);
+}
+const phoneName = /iPhone/.test(navigator.userAgent) ? "iPhone"
+  : /iPad/.test(navigator.userAgent) ? "iPad" : "Navigateur";
+let hostname = "";
+let tab = "screen";
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (res.status === 401) { logout(); throw new Error("Code incorrect"); }
+  if (!res.ok) throw new Error((data && data.error) || "Erreur " + res.status);
+  return data;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function size(n) {
+  if (n < 1024) return n + " o";
+  const u = ["Ko", "Mo", "Go"];
+  let v = n / 1024, i = 0;
+  while (v >= 1024 && i < 2) { v /= 1024; i++; }
+  return v.toFixed(v < 10 ? 1 : 0).replace(".", ",") + " " + u[i];
+}
+
+// ── Connexion ──────────────────────────────────────────────────────────
+async function login() {
+  const code = $("#code").value.trim();
+  if (!code) return;
+  token = code;
+  try {
+    const st = await api("GET", "/status");
+    localStorage.setItem("lh.token", token);
+    start(st);
+  } catch (e) {
+    token = "";
+    toast(e.message);
+  }
+}
+function logout() {
+  localStorage.removeItem("lh.token");
+  token = "";
+  stopStream();
+  $("#app").classList.add("hidden");
+  $("#login").classList.remove("hidden");
+}
+$("#login-btn").onclick = login;
+$("#code").onkeydown = (e) => { if (e.key === "Enter") login(); };
+$("#logout").onclick = logout;
+
+function start(st) {
+  hostname = st.hostname || location.hostname;
+  $("#login").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  go(tab);
+}
+
+// ── Onglets ────────────────────────────────────────────────────────────
+const titles = { screen: "Écran", share: "Partage", audio: "Son", pc: "Ordinateur" };
+function go(name) {
+  tab = name;
+  $$("section[data-tab]").forEach((s) => s.classList.toggle("hidden", s.dataset.tab !== name));
+  $$("nav button").forEach((b) => b.classList.toggle("active", b.dataset.go === name));
+  $("#title").textContent = titles[name];
+  $("#subtitle").textContent = hostname;
+  if (name === "screen") loadDisplays(); else stopStream();
+  if (name === "share") pollInbox();
+  if (name === "audio") loadAudio();
+  if (name === "pc") loadMonitors();
+}
+$$("nav button").forEach((b) => (b.onclick = () => go(b.dataset.go)));
+
+// Flux vidéo seulement quand l'écran est visible (moins de charge sur le PC).
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopStream();
+  else if (token && tab === "screen") startStream();
+});
+
+// ── Écran et contrôle ──────────────────────────────────────────────────
+let displays = [], displayId = null, ws = null;
+
+async function loadDisplays() {
+  try {
+    displays = (await api("GET", "/displays")).filter((d) => d.active);
+    displays.sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
+    if (!displays.some((d) => d.id === displayId)) displayId = displays[0] && displays[0].id;
+    $("#displays").innerHTML = displays.length > 1 ? displays.map((d) =>
+      `<button class="chip ${d.id === displayId ? "on" : ""}" data-id="${esc(d.id)}">${esc(d.name)}</button>`).join("") : "";
+    $$("#displays .chip").forEach((c) => (c.onclick = () => { displayId = c.dataset.id; loadDisplays(); }));
+    startStream();
+  } catch (e) {
+    $("#screen-msg").textContent = e.message;
+  }
+}
+
+function startStream() {
+  if (!displayId) return;
+  const w = Math.min(1600, Math.round(window.innerWidth * (window.devicePixelRatio || 2)));
+  const img = $("#screen");
+  $("#screen-msg").classList.remove("hidden");
+  $("#screen-msg").textContent = "Connexion à l'écran…";
+  img.onload = () => $("#screen-msg").classList.add("hidden");
+  img.onerror = () => { $("#screen-msg").classList.remove("hidden"); $("#screen-msg").textContent = "Écran indisponible"; };
+  img.src = `/displays/${encodeURIComponent(displayId)}/stream?w=${w}&fps=15&q=60&token=${encodeURIComponent(token)}&t=${Date.now()}`;
+  openSocket();
+}
+function stopStream() {
+  const img = $("#screen");
+  img.removeAttribute("src");
+  img.src = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  if (ws) { ws.close(); ws = null; }
+}
+
+function openSocket() {
+  if (ws && ws.readyState <= 1) return;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/input/ws?token=${encodeURIComponent(token)}`);
+  ws.onclose = () => { ws = null; };
+}
+function send(ev) {
+  const msg = JSON.stringify({ display: displayId, ...ev });
+  if (ws && ws.readyState === 1) ws.send(msg);
+  else {
+    openSocket();
+    fetch("/input", { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: msg });
+  }
+}
+
+// Toucher : glisser = déplacer, toucher = clic, appui long = clic droit,
+// deux doigts = défilement, double toucher puis glisser = sélection.
+const wrap = $("#screen-wrap");
+let touch = null, lastTap = 0, rightNext = false;
+function norm(t) {
+  const r = wrap.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (t.clientX - r.left) / r.width)),
+           y: Math.min(1, Math.max(0, (t.clientY - r.top) / r.height)) };
+}
+wrap.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  if (e.touches.length === 2) {
+    if (touch && touch.long) clearTimeout(touch.long);
+    touch = { scroll: true, y: (e.touches[0].clientY + e.touches[1].clientY) / 2, acc: 0 };
+    return;
+  }
+  const p = norm(e.touches[0]);
+  const now = Date.now();
+  const drag = now - lastTap < 300; // double toucher : maintenir le clic
+  touch = { start: p, sx: e.touches[0].clientX, sy: e.touches[0].clientY, moved: false, drag, t: now };
+  send({ type: "move", ...p });
+  if (drag) send({ type: "down", button: "left" });
+  touch.long = setTimeout(() => {
+    if (touch && !touch.moved && !touch.drag) {
+      send({ type: "click", button: "right" });
+      touch.done = true;
+      if (navigator.vibrate) navigator.vibrate(10);
+    }
+  }, 550);
+}, { passive: false });
+
+let lastMove = 0;
+wrap.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+  if (!touch) return;
+  if (touch.scroll && e.touches.length >= 2) {
+    const y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    touch.acc += touch.y - y;
+    touch.y = y;
+    const notches = Math.trunc(touch.acc / 30);
+    if (notches) { send({ type: "scroll", delta: -notches }); touch.acc -= notches * 30; }
+    return;
+  }
+  const t = e.touches[0];
+  if (Math.hypot(t.clientX - touch.sx, t.clientY - touch.sy) > 8) touch.moved = true;
+  const now = Date.now();
+  if (now - lastMove < 30) return;
+  lastMove = now;
+  send({ type: "move", ...norm(t) });
+}, { passive: false });
+
+wrap.addEventListener("touchend", (e) => {
+  e.preventDefault();
+  if (!touch) return;
+  clearTimeout(touch.long);
+  if (touch.scroll) { if (e.touches.length === 0) touch = null; return; }
+  if (touch.drag) {
+    send({ type: "up", button: "left" });
+  } else if (!touch.moved && !touch.done) {
+    send({ type: "click", button: rightNext ? "right" : "left" });
+    if (rightNext) { rightNext = false; $("#t-right").classList.remove("on"); }
+    lastTap = Date.now();
+  }
+  touch = null;
+}, { passive: false });
+
+$("#t-right").onclick = () => { rightNext = !rightNext; $("#t-right").classList.toggle("on", rightNext); };
+$("#t-esc").onclick = () => send({ type: "key", vk: 0x1b });
+$("#t-full").onclick = () => {
+  document.body.classList.toggle("fullscreen");
+  $("#t-full").classList.toggle("on", document.body.classList.contains("fullscreen"));
+};
+
+// Clavier : champ caché qui garde toujours un caractère pour détecter l'effacement.
+const kbd = $("#kbd");
+$("#t-kbd").onclick = () => { kbd.value = " "; kbd.focus(); };
+kbd.addEventListener("input", () => {
+  const v = kbd.value;
+  if (v.length === 0) send({ type: "key", vk: 0x08 });
+  else if (v.length > 1) send({ type: "text", text: v.slice(1) });
+  kbd.value = " ";
+});
+kbd.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); send({ type: "key", vk: 0x0d }); }
+});
+
+// ── Partage ────────────────────────────────────────────────────────────
+const transfers = [];
+function renderTransfers() {
+  $("#transfers").classList.toggle("hidden", !transfers.length);
+  $("#transfers-title").classList.toggle("hidden", !transfers.length);
+  $("#transfers").innerHTML = transfers.map((t) => `
+    <div class="row"><div class="grow">
+      <div class="name">${esc(t.name)}</div>
+      <div class="detail">${t.error ? esc(t.error) : t.done ? (t.incoming ? "Reçu" : "Envoyé") : size(t.sent) + " sur " + size(t.total)}</div>
+      ${t.done || t.error ? "" : `<div class="bar"><div style="width:${t.total ? (100 * t.sent / t.total).toFixed(1) : 0}%"></div></div>`}
+    </div></div>`).join("");
+}
+
+$("#pick").onclick = () => $("#files").click();
+$("#files").onchange = async () => {
+  const list = [...$("#files").files];
+  $("#files").value = "";
+  for (const f of list) await upload(f);
+};
+
+function upload(file) {
+  const t = { name: file.name, total: file.size, sent: 0 };
+  transfers.unshift(t);
+  renderTransfers();
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/files?name=${encodeURIComponent(file.name)}&from=${encodeURIComponent(phoneName)}`);
+    xhr.setRequestHeader("authorization", "Bearer " + token);
+    xhr.upload.onprogress = (e) => { t.sent = e.loaded; renderTransfers(); };
+    xhr.onload = () => {
+      if (xhr.status < 400) { t.done = true; toast("« " + file.name + " » envoyé"); }
+      else { try { t.error = JSON.parse(xhr.responseText).error; } catch (_) { t.error = "Erreur " + xhr.status; } }
+      renderTransfers();
+      resolve();
+    };
+    xhr.onerror = () => { t.error = "Envoi interrompu"; renderTransfers(); resolve(); };
+    xhr.send(file);
+  });
+}
+
+let inboxTimer = null;
+async function pollInbox() {
+  clearTimeout(inboxTimer);
+  if (tab !== "share" || !token) return;
+  try {
+    const files = await api("GET", `/files/inbox?phone=${phoneId}&name=${encodeURIComponent(phoneName)}`);
+    $("#inbox").innerHTML = files.length ? `<div class="card">${files.map((f) => `
+      <div class="row tap" data-id="${esc(f.id)}" data-name="${esc(f.name)}">
+        <div style="font-size:26px">⬇︎</div>
+        <div class="grow"><div class="name">${esc(f.name)}</div><div class="detail">${size(f.size)} · touche pour enregistrer</div></div>
+      </div>`).join("")}</div>`
+      : `<p class="empty">Rien pour l'instant. Depuis l'ordinateur, onglet Partage, choisis « ${esc(phoneName)} ».</p>`;
+    $$("#inbox .row").forEach((r) => (r.onclick = () => receive(r.dataset.id, r.dataset.name)));
+  } catch (e) {
+    $("#inbox").innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+  }
+  inboxTimer = setTimeout(pollInbox, 4000);
+}
+
+async function receive(id, name) {
+  const t = { name, incoming: true, total: 0, sent: 0 };
+  transfers.unshift(t);
+  renderTransfers();
+  try {
+    const res = await fetch(`/files/inbox/${id}?phone=${phoneId}`, { headers: { authorization: "Bearer " + token } });
+    if (!res.ok) throw new Error("Fichier indisponible");
+    t.total = +res.headers.get("content-length") || 0;
+    const reader = res.body.getReader();
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      t.sent += value.length;
+      renderTransfers();
+    }
+    const blob = new Blob(chunks, { type: res.headers.get("content-type") || "application/octet-stream" });
+    const file = new File([blob], name, { type: blob.type });
+    // iPhone : feuille de partage (« Enregistrer dans Fichiers », Photos…),
+    // sinon téléchargement classique.
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch (_) {}
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
+    }
+    await api("DELETE", `/files/inbox/${id}?phone=${phoneId}`);
+    t.done = true;
+  } catch (e) {
+    t.error = e.message;
+  }
+  renderTransfers();
+  pollInbox();
+}
+
+// ── Son ────────────────────────────────────────────────────────────────
+async function loadAudio() {
+  try {
+    const a = await api("GET", "/audio");
+    $("#outputs").innerHTML = (a.outputs || []).map((o) => `
+      <div class="row tap" data-id="${esc(o.id)}"><div class="grow name">${esc(o.name)}</div>
+      ${o.default ? '<span class="check">✓</span>' : ""}</div>`).join("") ||
+      '<div class="row"><div class="detail">Aucune sortie</div></div>';
+    $$("#outputs .row[data-id]").forEach((r) => (r.onclick = async () => {
+      try { await api("POST", "/audio/output", { id: r.dataset.id }); loadAudio(); } catch (e) { toast(e.message); }
+    }));
+    const bt = (a.bluetooth || []).filter((b) => b.kind !== "other");
+    $("#bt-title").classList.toggle("hidden", !bt.length);
+    $("#bluetooth").classList.toggle("hidden", !bt.length);
+    $("#bluetooth").innerHTML = bt.map((b) => `
+      <div class="row"><div class="grow"><div class="name">${esc(b.name)}</div>
+      <div class="detail">${b.connected ? "Connecté" : "Déconnecté"}</div></div>
+      <div class="switch ${b.connected ? "on" : ""}" data-addr="${esc(b.address)}" data-on="${b.connected}"></div></div>`).join("");
+    $$("#bluetooth .switch").forEach((s) => (s.onclick = async () => {
+      const on = s.dataset.on !== "true";
+      s.classList.toggle("on", on);
+      try { await api("POST", `/bluetooth/${encodeURIComponent(s.dataset.addr)}/${on ? "connect" : "disconnect"}`, {}); }
+      catch (e) { toast(e.message); }
+      loadAudio();
+    }));
+  } catch (e) {
+    $("#outputs").innerHTML = `<div class="row"><div class="detail">${esc(e.message)}</div></div>`;
+  }
+}
+
+// ── Ordinateur ─────────────────────────────────────────────────────────
+const powerLabels = { lock: "Verrouiller", sleep: "Mettre en veille", restart: "Redémarrer", shutdown: "Éteindre" };
+$$("[data-power]").forEach((b) => (b.onclick = async () => {
+  const a = b.dataset.power;
+  if (a !== "lock" && !confirm(powerLabels[a] + " l'ordinateur ?")) return;
+  try { await api("POST", "/power/" + a, {}); toast(powerLabels[a] + " : c'est fait"); } catch (e) { toast(e.message); }
+}));
+
+async function loadMonitors() {
+  try {
+    const list = await api("GET", "/displays");
+    $("#monitors").innerHTML = list.map((d) => `
+      <div class="row"><div class="grow"><div class="name">${esc(d.name)}</div>
+      <div class="detail">${d.active && d.width ? `${d.width} × ${d.height} · ${d.hz} Hz` : "Éteint"}</div></div>
+      <div class="switch ${d.active ? "on" : ""}" data-id="${esc(d.id)}" data-on="${d.active}"></div></div>`).join("");
+    $$("#monitors .switch").forEach((s) => (s.onclick = async () => {
+      const on = s.dataset.on !== "true";
+      s.classList.toggle("on", on);
+      try { await api("POST", `/displays/${encodeURIComponent(s.dataset.id)}/${on ? "enable" : "disable"}`, {}); }
+      catch (e) { toast(e.message); }
+      setTimeout(loadMonitors, 1500);
+    }));
+  } catch (e) {
+    $("#monitors").innerHTML = `<div class="row"><div class="detail">${esc(e.message)}</div></div>`;
+  }
+}
+
+// ── Démarrage ──────────────────────────────────────────────────────────
+$("#login-host").textContent = location.host;
+(async () => {
+  if (!token) { $("#login").classList.remove("hidden"); return; }
+  try { start(await api("GET", "/status")); }
+  catch (_) { if (!token) return; $("#login").classList.remove("hidden"); }
+})();
+</script>
+</body>
+</html>

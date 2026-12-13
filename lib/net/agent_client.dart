@@ -196,6 +196,151 @@ class AgentClient {
       (await _call('GET', '/status')) as Map<String, dynamic>;
 
   Future<void> power(String action) => _call('POST', '/power/$action', {});
+
+  // ── Partage de fichiers ──────────────────────────────────────────────
+
+  Uri _files(String path, Map<String, String> query) => Uri(
+    scheme: 'http',
+    host: host,
+    port: kAgentPort,
+    path: '/files$path',
+    queryParameters: query.isEmpty ? null : query,
+  );
+
+  /// Envoie un fichier : dans les Téléchargements de cet ordinateur, ou
+  /// dans sa boîte d'envoi pour le téléphone [phone].
+  Future<void> sendFile(
+    String fileName,
+    int total,
+    Stream<List<int>> data, {
+    required String from,
+    String? phone,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client.postUrl(
+        phone == null
+            ? _files('', {'name': fileName, 'from': from})
+            : _files('/outbox', {'name': fileName, 'phone': phone}),
+      );
+      req.headers.set('authorization', 'Bearer $token');
+      req.headers.contentType = ContentType.binary;
+      req.contentLength = total;
+      var sent = 0;
+      await req.addStream(
+        data.map((chunk) {
+          sent += chunk.length;
+          onProgress?.call(sent, total);
+          return chunk;
+        }),
+      );
+      final res = await req.close().timeout(const Duration(minutes: 2));
+      final text = await utf8.decoder.bind(res).join();
+      if (res.statusCode >= 400) {
+        final data = text.isEmpty ? null : jsonDecode(text);
+        throw AgentException(
+          data is Map ? '${data['error']}' : 'Erreur ${res.statusCode}',
+        );
+      }
+    } on TimeoutException {
+      throw AgentException('L\'ordinateur ne répond pas');
+    } on SocketException {
+      throw AgentException('Ordinateur injoignable');
+    } on HttpException {
+      throw AgentException('Envoi interrompu');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Fichiers reçus récemment par cet ordinateur.
+  Future<List<Map<String, dynamic>>> receivedFiles() async {
+    final j = await _call('GET', '/files/received') as Map;
+    return [for (final f in j['files'] as List) f as Map<String, dynamic>];
+  }
+
+  /// Téléphones connus de cet ordinateur (ils viennent chercher leurs fichiers).
+  Future<List<Map<String, dynamic>>> phones() async => [
+    for (final p in await _call('GET', '/files/phones') as List)
+      p as Map<String, dynamic>,
+  ];
+
+  /// Fichiers en attente pour ce téléphone (et signale sa présence).
+  Future<List<Map<String, dynamic>>> inbox(String phone, String name) async {
+    final q = 'phone=$phone&name=${Uri.encodeQueryComponent(name)}';
+    return [
+      for (final f
+          in await _call(
+                'GET',
+                '/files/inbox?$q',
+                null,
+                const Duration(seconds: 4),
+              )
+              as List)
+        f as Map<String, dynamic>,
+    ];
+  }
+
+  /// Télécharge un fichier en attente dans [dest], puis le retire de la boîte.
+  Future<void> fetchInbox(
+    String phone,
+    String id,
+    File dest, {
+    void Function(int got, int total)? onProgress,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    final part = File('${dest.path}.part');
+    try {
+      final req = await client.getUrl(_files('/inbox/$id', {'phone': phone}));
+      req.headers.set('authorization', 'Bearer $token');
+      final res = await req.close().timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        throw AgentException('Fichier indisponible (${res.statusCode})');
+      }
+      final total = res.contentLength;
+      var got = 0;
+      final sink = part.openWrite();
+      try {
+        await for (final chunk in res) {
+          got += chunk.length;
+          sink.add(chunk);
+          onProgress?.call(got, total);
+        }
+      } finally {
+        await sink.close();
+      }
+      if (total >= 0 && got != total) {
+        throw AgentException('Réception interrompue');
+      }
+      await part.rename(dest.path);
+    } on TimeoutException {
+      throw AgentException('L\'ordinateur ne répond pas');
+    } on SocketException {
+      throw AgentException('Ordinateur injoignable');
+    } on HttpException {
+      throw AgentException('Réception interrompue');
+    } finally {
+      client.close(force: true);
+      if (part.existsSync()) {
+        try {
+          part.deleteSync();
+        } catch (_) {}
+      }
+    }
+    final client2 = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client2.deleteUrl(
+        _files('/inbox/$id', {'phone': phone}),
+      );
+      req.headers.set('authorization', 'Bearer $token');
+      await (await req.close()).drain<void>();
+    } catch (_) {
+    } finally {
+      client2.close();
+    }
+  }
 }
 
 class AudioOutput {

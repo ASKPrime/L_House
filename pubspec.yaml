@@ -38,6 +38,7 @@ dependencies:
   pointycastle: ^4.0.0
   cupertino_ui: ^1.1.8
   bonsoir: ^7.1.6
+  file_picker: ^13.6.3
   # Agent intégré à l'app sur Mac (écran, contrôle, son, alimentation).
   maison_agent:
     path: agent

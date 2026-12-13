@@ -226,6 +226,25 @@ class SettingsPage extends StatelessWidget {
                       trailing: const Icon(CupertinoIcons.doc_on_doc),
                       onTap: () => Clipboard.setData(ClipboardData(text: code)),
                     ),
+                    FutureBuilder<String?>(
+                      future: lanAddress(),
+                      builder: (context, snap) {
+                        final url = snap.data == null
+                            ? null
+                            : 'http://${snap.data}:$kAgentPort';
+                        return CupertinoListTile(
+                          title: const Text('Web app iPhone'),
+                          subtitle: const Text(
+                            'Ouvre ce lien dans Safari, puis Partager › Sur l\'écran d\'accueil',
+                          ),
+                          additionalInfo: Text(url ?? '…'),
+                          trailing: const Icon(CupertinoIcons.doc_on_doc),
+                          onTap: url == null
+                              ? null
+                              : () => Clipboard.setData(ClipboardData(text: url)),
+                        );
+                      },
+                    ),
                     CupertinoListTile(
                       title: const Text('État de l\'agent'),
                       trailing: const CupertinoListTileChevron(),
