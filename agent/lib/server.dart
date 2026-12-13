@@ -17,6 +17,7 @@ import 'displays.dart';
 import 'files.dart';
 import 'input.dart' as input;
 import 'mac.dart';
+import 'web.dart';
 
 const port = 47800;
 const version = '0.4.0';
@@ -79,6 +80,13 @@ Future<void> handle(HttpRequest req, String token) async {
   if (from == null || !_isPrivate(from)) {
     send({'error': 'Réseau non autorisé'}, 403);
     await res.close();
+    return;
+  }
+  // Web app pour l'iPhone : la page elle-même ne demande pas de code.
+  final segments = req.uri.pathSegments;
+  if (req.method == 'GET' &&
+      (segments.isEmpty || segments.first == 'app')) {
+    await serveWebApp(req, segments);
     return;
   }
   final auth =
