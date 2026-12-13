@@ -37,18 +37,20 @@ void main() {
       expect(find.text('MacBook'), findsWidgets);
       expect(find.text('TV'), findsWidgets);
       expect(find.text('Maison'), findsNothing);
+      expect(find.text('Partage'), findsOneWidget);
       expect(find.text('Allumer'), findsOneWidget); // bouton blanc du PC fixe
       await tester.tap(find.text('TV').last);
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('MacBook').last);
       await tester.pump(const Duration(milliseconds: 500));
 
-      // Changement de compte : Maman n'a que la TV du salon (pas de barre)
+      // Changement de compte : Maman a la TV du salon et l'onglet Partage
       await store.selectProfile('maman');
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('MacBook'), findsNothing);
-      expect(find.text('TV du salon'), findsOneWidget);
+      expect(find.text('TV du salon'), findsWidgets);
+      expect(find.text('Partage'), findsOneWidget);
 
       // « Voir tous » depuis la page des comptes
       await store.selectProfile(null);
