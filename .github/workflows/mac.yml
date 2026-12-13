@@ -47,7 +47,7 @@ jobs:
         continue-on-error: true
         run: |
           git clone --depth 1 https://github.com/toy/blueutil.git /tmp/blueutil
-          xcrun clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
+          xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
             -framework Foundation -framework IOBluetooth \
             /tmp/blueutil/blueutil.m -o /tmp/blueutil/blueutil
           APP="build/macos/Build/Products/Release/L House.app"
