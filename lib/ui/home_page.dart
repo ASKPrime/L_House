@@ -7,6 +7,7 @@ import 'navigation.dart';
 import 'profile_page.dart';
 import 'scenes.dart';
 import 'settings_page.dart';
+import 'share_page.dart';
 
 /// Onglet « Maison » : toutes les pièces et tous les appareils.
 class HomePage extends StatelessWidget {
@@ -35,15 +36,30 @@ class HomePage extends StatelessWidget {
                 child: Avatar(profile: p, size: 30),
               ),
             ),
-      trailing: CupertinoButton(
-        padding: EdgeInsets.zero,
-        onPressed: () =>
-            Navigator.of(context)
-                .push(CupertinoPageRoute(builder: (_) => const SettingsPage())),
-        child: const Icon(
-          CupertinoIcons.gear_alt,
-          color: CupertinoColors.systemGrey,
-        ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.of(
+              context,
+            ).push(CupertinoPageRoute(builder: (_) => const SharePage())),
+            child: const Icon(
+              CupertinoIcons.arrow_up_arrow_down_circle,
+              color: CupertinoColors.systemGrey,
+            ),
+          ),
+          CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.of(
+              context,
+            ).push(CupertinoPageRoute(builder: (_) => const SettingsPage())),
+            child: const Icon(
+              CupertinoIcons.gear_alt,
+              color: CupertinoColors.systemGrey,
+            ),
+          ),
+        ],
       ),
       slivers: [
         SliverToBoxAdapter(

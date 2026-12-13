@@ -14,6 +14,7 @@ import 'audio_win.dart';
 import 'capture.dart';
 import 'capture_mac.dart';
 import 'displays.dart';
+import 'files.dart';
 import 'input.dart' as input;
 import 'mac.dart';
 
@@ -105,6 +106,11 @@ Future<void> handle(HttpRequest req, String token) async {
       return;
     }
     _failures.remove(ip);
+  }
+  // Fichiers : le corps est le fichier lui-même, lu en flux.
+  if (path.isNotEmpty && path.first == 'files') {
+    await handleFiles(req, path);
+    return;
   }
   final body = req.method == 'POST' ? await utf8.decoder.bind(req).join() : '';
   final json = body.isEmpty
