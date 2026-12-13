@@ -62,18 +62,36 @@ jobs:
           PW: ${{ secrets.MAC_SIGN_PASSWORD }}
         run: |
           APP="build/macos/Build/Products/Release/L House.app"
+          OK=
           if [ -n "$P12" ]; then
-            echo "$P12" | base64 --decode > /tmp/lh.p12
+            printf '%s' "$P12" | tr -d ' \r\n' | base64 --decode > /tmp/lh.p12
+            # Un .p12 fait avec OpenSSL 3 (chiffrement AES) est refusé par
+            # « security » : on le réécrit au format classique.
+            OSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"
+            [ -x "$OSSL" ] || OSSL=openssl
+            if $OSSL pkcs12 -in /tmp/lh.p12 -passin env:PW -nodes -out /tmp/lh-all.pem; then
+              $OSSL pkcs12 -export -legacy -in /tmp/lh-all.pem -out /tmp/lh.p12 -passout env:PW \
+                || $OSSL pkcs12 -export -in /tmp/lh-all.pem -out /tmp/lh.p12 -passout env:PW
+              rm -f /tmp/lh-all.pem
+              OK=1
+            else
+              echo "::warning::Certificat MAC_SIGN_P12 illisible (mot de passe ?) : signature locale"
+            fi
+          fi
+          if [ -n "$OK" ]; then
             security create-keychain -p ci lh.keychain
             security set-keychain-settings lh.keychain
             security unlock-keychain -p ci lh.keychain
-            security import /tmp/lh.p12 -k lh.keychain -P "$PW" -T /usr/bin/codesign
+            security import /tmp/lh.p12 -k lh.keychain -P "$PW" -T /usr/bin/codesign || OK=
+          fi
+          if [ -n "$OK" ]; then
             security set-key-partition-list -S apple-tool:,apple: -s -k ci lh.keychain
             security list-keychains -d user -s lh.keychain $(security list-keychains -d user | tr -d '"')
             security find-certificate -c "L House Dev" -p lh.keychain > /tmp/lh.pem
             sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain /tmp/lh.pem
             codesign --force --deep --sign "L House Dev" --keychain lh.keychain "$APP"
           else
+            [ -n "$P12" ] && echo "::warning::Signature L House Dev impossible : signature locale"
             codesign --force --deep --sign - "$APP"
           fi
           codesign -dv "$APP" 2>&1 | head -8
