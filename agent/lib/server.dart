@@ -47,6 +47,23 @@ Future<String> loadToken() async {
   return token;
 }
 
+final _failures = <String, int>{};
+final _blockedUntil = <String, DateTime>{};
+
+/// Adresses privées (box), Tailscale (100.64.0.0/10) et la machine elle-même.
+bool _isPrivate(InternetAddress a) {
+  if (a.isLoopback || a.isLinkLocal) return true;
+  final b = a.rawAddress;
+  if (a.type == InternetAddressType.IPv4) {
+    return b[0] == 10 ||
+        (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+        (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+  }
+  // IPv6 : adresses locales uniques (fc00::/7, dont Tailscale fd7a:…).
+  return (b[0] & 0xfe) == 0xfc;
+}
+
 Future<void> handle(HttpRequest req, String token) async {
   final res = req.response;
   res.headers.contentType = ContentType.json;
@@ -55,16 +72,39 @@ Future<void> handle(HttpRequest req, String token) async {
     res.write(jsonEncode(body));
   }
 
+  // Réseau de la maison et Tailscale seulement : refusé depuis Internet,
+  // même si un port était ouvert par erreur sur la box.
+  final from = req.connectionInfo?.remoteAddress;
+  if (from == null || !_isPrivate(from)) {
+    send({'error': 'Réseau non autorisé'}, 403);
+    await res.close();
+    return;
+  }
   final auth =
       req.headers.value('authorization') ??
       'Bearer ${req.uri.queryParameters['token'] ?? ''}';
   final path = req.uri.pathSegments;
   if (path.isEmpty || path.first != 'ping') {
+    // Trop d'essais de code faux : cette adresse attend 10 minutes.
+    final ip = from.address;
+    final blocked = _blockedUntil[ip];
+    if (blocked != null && DateTime.now().isBefore(blocked)) {
+      send({'error': 'Trop d\'essais, réessaie plus tard'}, 429);
+      await res.close();
+      return;
+    }
     if (auth != 'Bearer $token') {
+      final n = (_failures[ip] ?? 0) + 1;
+      _failures[ip] = n;
+      if (n >= 10) {
+        _failures.remove(ip);
+        _blockedUntil[ip] = DateTime.now().add(const Duration(minutes: 10));
+      }
       send({'error': 'Code incorrect'}, 401);
       await res.close();
       return;
     }
+    _failures.remove(ip);
   }
   final body = req.method == 'POST' ? await utf8.decoder.bind(req).join() : '';
   final json = body.isEmpty

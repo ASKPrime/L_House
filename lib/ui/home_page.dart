@@ -5,6 +5,7 @@ import '../store.dart';
 import 'common.dart';
 import 'navigation.dart';
 import 'profile_page.dart';
+import 'scenes.dart';
 import 'settings_page.dart';
 
 /// Onglet « Maison » : toutes les pièces et tous les appareils.
@@ -52,6 +53,12 @@ class HomePage extends StatelessWidget {
               '${s.onlineCount} sur ${s.devices.length} en ligne',
               style: const TextStyle(fontSize: 15, color: Color(0xFF8E8E93)),
             ),
+          ),
+        ),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(top: 14),
+            child: SceneRow(),
           ),
         ),
         for (final r in s.rooms)

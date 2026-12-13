@@ -47,12 +47,36 @@ jobs:
         continue-on-error: true
         run: |
           git clone --depth 1 https://github.com/toy/blueutil.git /tmp/blueutil
-          xcrun clang -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
+          xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
             -framework Foundation -framework IOBluetooth \
             /tmp/blueutil/blueutil.m -o /tmp/blueutil/blueutil
           APP="build/macos/Build/Products/Release/L House.app"
           cp /tmp/blueutil/blueutil "$APP/Contents/Resources/blueutil"
-          codesign --force --deep --sign - "$APP"
+      # Signature avec une identité fixe (secrets MAC_SIGN_P12 et
+      # MAC_SIGN_PASSWORD) : le Mac garde les autorisations Accessibilité et
+      # Enregistrement de l'écran d'une version à l'autre. Sans ces secrets,
+      # signature locale comme avant.
+      - name: Signature
+        env:
+          P12: ${{ secrets.MAC_SIGN_P12 }}
+          PW: ${{ secrets.MAC_SIGN_PASSWORD }}
+        run: |
+          APP="build/macos/Build/Products/Release/L House.app"
+          if [ -n "$P12" ]; then
+            echo "$P12" | base64 --decode > /tmp/lh.p12
+            security create-keychain -p ci lh.keychain
+            security set-keychain-settings lh.keychain
+            security unlock-keychain -p ci lh.keychain
+            security import /tmp/lh.p12 -k lh.keychain -P "$PW" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k ci lh.keychain
+            security list-keychains -d user -s lh.keychain $(security list-keychains -d user | tr -d '"')
+            security find-certificate -c "L House Dev" -p lh.keychain > /tmp/lh.pem
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain /tmp/lh.pem
+            codesign --force --deep --sign "L House Dev" --keychain lh.keychain "$APP"
+          else
+            codesign --force --deep --sign - "$APP"
+          fi
+          codesign -dv "$APP" 2>&1 | head -8
       - name: Image disque
         run: |
           mkdir -p dmg && cp -R "build/macos/Build/Products/Release/L House.app" dmg/

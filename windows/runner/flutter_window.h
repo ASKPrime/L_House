@@ -15,6 +15,10 @@ class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project);
+
+  // Démarrage avec Windows (--background) : icône près de l'horloge seulement,
+  // sans ouvrir la fenêtre.
+  static bool start_hidden;
   virtual ~FlutterWindow();
 
  protected:

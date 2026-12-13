@@ -74,6 +74,11 @@ jobs:
         shell: bash
         run: echo "BUILD=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - run: flutter build windows --release --build-number=${{ env.BUILD }} --build-name=1.0.${{ env.BUILD }} --dart-define=LH_BUILD=${{ env.BUILD }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      # Capture par la carte graphique (chargée par l'agent si présente).
+      - name: Capture DXGI
+        working-directory: agent/native
+        run: cl /nologo /O2 /LD /EHsc /std:c++17 lhcapture.cpp d3d11.lib dxgi.lib windowscodecs.lib ole32.lib oleaut32.lib /Fe:..\..\lhcapture.dll
       - name: Agent Windows
         working-directory: agent
         run: |

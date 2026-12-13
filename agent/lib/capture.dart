@@ -200,8 +200,86 @@ Uint8List encodeFrame(Uint8List bgra, int w, int h, {int quality = 65}) {
 
 bool _nativeOk = true;
 
+// Capture par la carte graphique (lhcapture.dll, à côté de l'agent).
+typedef _LhCaptureC =
+    Int32 Function(
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Int32>,
+    );
+typedef _LhCapture =
+    int Function(
+      int,
+      int,
+      int,
+      int,
+      int,
+      int,
+      Pointer<Pointer<Uint8>>,
+      Pointer<Int32>,
+    );
+
+final (_LhCapture, void Function(Pointer<Uint8>))? _gpu = () {
+  if (!Platform.isWindows) return null;
+  try {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    final lib = DynamicLibrary.open('$dir\\lhcapture.dll');
+    return (
+      lib.lookupFunction<_LhCaptureC, _LhCapture>('lh_capture'),
+      lib.lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('lh_free'),
+    );
+  } catch (_) {
+    return null;
+  }
+}();
+
+DateTime _gpuPausedUntil = DateTime(0);
+
+/// JPEG via la carte graphique ; null si indisponible pour cette image
+/// (écran tourné, verrouillage, pas encore d'image…) : GDI prend le relais.
+Uint8List? _captureGpu(Rect r, int outWidth, int quality) {
+  final gpu = _gpu;
+  if (gpu == null || DateTime.now().isBefore(_gpuPausedUntil)) return null;
+  return using((a) {
+    final out = a<Pointer<Uint8>>();
+    final len = a<Int32>();
+    final rc = gpu.$1(
+      r.x,
+      r.y,
+      r.width,
+      r.height,
+      outWidth,
+      quality,
+      out,
+      len,
+    );
+    if (rc != 0) {
+      // Échec réel : on réessaiera dans 2 s (sans coût entre-temps).
+      if (rc == -1 || rc == -3) {
+        _gpuPausedUntil = DateTime.now().add(const Duration(seconds: 2));
+      }
+      return null;
+    }
+    try {
+      return Uint8List.fromList(out.value.asTypedList(len.value));
+    } finally {
+      gpu.$2(out.value);
+    }
+  });
+}
+
 /// Capture et compresse en une fois (appelé dans un isolate).
 Uint8List captureJpeg(Rect r, int outWidth, int quality) {
+  final gpu = _captureGpu(r, outWidth, quality);
+  if (gpu != null) return gpu;
   if (_nativeOk) {
     try {
       final jpeg = _captureNative(r, outWidth, quality);
