@@ -84,9 +84,13 @@ Future<void> handle(HttpRequest req, String token) async {
   }
   // Web app pour l'iPhone : la page elle-même ne demande pas de code.
   final segments = req.uri.pathSegments;
+  // Elle vient de l'app L House de cet ordinateur (mêmes écrans que
+  // l'app) ; sinon, version simple intégrée à l'agent.
   if (req.method == 'GET' &&
       (segments.isEmpty || segments.first == 'app')) {
-    await serveWebApp(req, segments);
+    final own = segments.length == 2 &&
+        (segments[1] == 'icon.png' || segments[1] == 'manifest.json');
+    if (own || !await proxyToApp(req)) await serveWebApp(req, segments);
     return;
   }
   final auth =
@@ -114,6 +118,14 @@ Future<void> handle(HttpRequest req, String token) async {
       return;
     }
     _failures.remove(ip);
+  }
+  // Web app : maison, TV, lumières… gérées par l'app de cet ordinateur.
+  if (path.isNotEmpty && path.first == 'api') {
+    if (!await proxyToApp(req)) {
+      send({'error': 'Ouvre L House sur cet ordinateur'}, 503);
+      await res.close();
+    }
+    return;
   }
   // Fichiers : le corps est le fichier lui-même, lu en flux.
   if (path.isNotEmpty && path.first == 'files') {
