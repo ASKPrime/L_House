@@ -7,6 +7,7 @@ import 'mac_host.dart';
 import 'models.dart';
 import 'share.dart';
 import 'store.dart';
+import 'web_bridge.dart';
 import 'ui/common.dart';
 import 'ui/computer_page.dart';
 import 'ui/home_page.dart';
@@ -23,7 +24,14 @@ void main() {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => HomeStore()..load()),
+        ChangeNotifierProvider(
+          create: (_) {
+            final store = HomeStore()..load();
+            // Web app de l'iPhone : mêmes appareils que l'app (PC et Mac).
+            WebBridge.start(store);
+            return store;
+          },
+        ),
         // Créé tout de suite : le téléphone vient chercher ses fichiers même
         // sans ouvrir l'onglet Partage.
         ChangeNotifierProvider(
